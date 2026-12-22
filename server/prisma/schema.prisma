@@ -1,0 +1,372 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  LEARNER
+  ADMIN
+}
+
+enum SkillLevel {
+  BEGINNER // Level 1
+  INTERMEDIATE // Level 2
+  ADVANCED // Level 3
+}
+
+enum TargetRoleSource {
+  PREDEFINED
+  JD
+}
+
+enum AssessmentMode {
+  SINGLE
+  ALL_IN_ONE
+}
+
+enum AssessmentType {
+  FULL
+  MINI_RETEST
+}
+
+enum AssessmentStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum GapStatus {
+  SUSPECTED
+  LEARNING
+  CLEARED
+}
+
+enum QuestionSource {
+  SEED
+  MANUAL
+  AI
+}
+
+enum QuestionStatus {
+  DRAFT
+  NEEDS_REVIEW
+  ACTIVE
+  VERIFIED
+  HIDDEN
+  RETIRED
+}
+
+enum ResourceType {
+  NOTES
+  VIDEO
+}
+
+enum ResourceSource {
+  AI
+  YOUTUBE
+  MANUAL
+}
+
+enum ReportReason {
+  WRONG_ANSWER
+  UNCLEAR
+  WRONG_TOPIC
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  ACCEPTED
+  REJECTED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  authId    String   @unique // Supabase Auth UID
+  name      String   @default("Learner")
+  email     String   @unique
+  role      Role     @default(LEARNER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  targetRoles TargetRole[]
+  progress    SkillProgress[]
+  assessments Assessment[]
+  gaps        CompetencyGap[]
+  reports     QuestionReport[]
+}
+
+model Skill {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  category  String
+  aliases   String[] // e.g. ["js", "ecmascript"]
+  createdAt DateTime @default(now())
+
+  topics           Topic[]
+  progress         SkillProgress[]
+  roles            RoleSkill[]
+  targetRoleSkills TargetRoleSkill[]
+  assessments      AssessmentSkill[]
+
+  @@index([category, name])
+}
+
+model Topic {
+  id        String     @id @default(uuid())
+  skillId   String
+  level     SkillLevel
+  name      String
+  approved  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+
+  skill     Skill           @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  questions Question[]
+  gaps      CompetencyGap[]
+  resources Resource[]
+
+  @@unique([skillId, level, name])
+  @@index([skillId, level])
+  @@index([skillId, approved, level, name])
+}
+
+model JobRole {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  skills      RoleSkill[]
+  targetRoles TargetRole[]
+}
+
+model RoleSkill {
+  id       String     @id @default(uuid())
+  roleId   String
+  skillId  String
+  minLevel SkillLevel @default(INTERMEDIATE)
+
+  role  JobRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  skill Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, skillId])
+}
+
+model TargetRole {
+  id        String           @id @default(uuid())
+  userId    String
+  source    TargetRoleSource
+  jobRoleId String?
+  name      String // e.g. "Full Stack Engineer" or "Custom JD - Date"
+  isActive  Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobRole JobRole?          @relation(fields: [jobRoleId], references: [id], onDelete: SetNull)
+  skills  TargetRoleSkill[]
+
+  @@index([userId])
+  @@index([userId, isActive])
+  @@index([userId, isActive, createdAt])
+}
+
+model TargetRoleSkill {
+  id           String     @id @default(uuid())
+  targetRoleId String
+  skillId      String
+  targetLevel  SkillLevel @default(INTERMEDIATE)
+
+  targetRole TargetRole @relation(fields: [targetRoleId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([targetRoleId, skillId])
+}
+
+model Question {
+  id           String         @id @default(uuid())
+  topicId      String
+  text         String
+  options      String[] // Exactly 4 options
+  correctIndex Int // 0..3 (Never sent to client during active quiz)
+  explanation  String
+  source       QuestionSource @default(AI)
+  status       QuestionStatus @default(DRAFT)
+  answerCount  Int            @default(0)
+  correctCount Int            @default(0)
+  reportCount  Int            @default(0)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  topic   Topic              @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  answers AssessmentAnswer[]
+  reports QuestionReport[]
+
+  @@index([topicId, status])
+  @@index([status, reportCount, updatedAt])
+}
+
+model Assessment {
+  id          String           @id @default(uuid())
+  userId      String
+  mode        AssessmentMode   @default(SINGLE)
+  type        AssessmentType   @default(FULL)
+  status      AssessmentStatus @default(IN_PROGRESS)
+  startedAt   DateTime         @default(now())
+  submittedAt DateTime?
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills  AssessmentSkill[]
+  answers AssessmentAnswer[]
+  retests RetestRecord[]
+
+  @@index([userId, status])
+  @@index([userId, status, submittedAt])
+}
+
+model AssessmentSkill {
+  id           String     @id @default(uuid())
+  assessmentId String
+  skillId      String
+  level        SkillLevel
+  scorePct     Float      @default(0.0)
+  passed       Boolean    @default(false)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, skillId])
+}
+
+model AssessmentAnswer {
+  id                   String   @id @default(uuid())
+  assessmentId         String
+  questionId           String
+  questionOrder        Int
+  optionOrder          Int[] // Shuffled permutation e.g. [2, 0, 3, 1]
+  chosenIndex          Int? // Client-submitted visual index (0..3)
+  isCorrect            Boolean? // Evaluated on backend submit
+  questionTextSnapshot String
+  optionsSnapshot      String[]
+  correctIndexSnapshot Int
+  explanationSnapshot  String
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  question   Question   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, questionId])
+  @@index([assessmentId])
+  @@index([assessmentId, questionOrder])
+  @@index([questionId])
+}
+
+model SkillProgress {
+  id                  String      @id @default(uuid())
+  userId              String
+  skillId             String
+  highestLevelCleared SkillLevel?
+  lastAssessedAt      DateTime    @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skillId])
+  @@index([userId])
+  @@index([userId, lastAssessedAt])
+}
+
+model CompetencyGap {
+  id        String    @id @default(uuid())
+  userId    String
+  topicId   String
+  status    GapStatus @default(SUSPECTED)
+  attempts  Int       @default(0)
+  studiedAt DateTime?
+  clearedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic   Topic          @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  retests RetestRecord[]
+
+  @@unique([userId, topicId])
+  @@index([userId, status])
+  @@index([userId, status, updatedAt])
+  @@index([userId, updatedAt])
+}
+
+model RetestRecord {
+  id           String   @id @default(uuid())
+  gapId        String
+  assessmentId String
+  scorePct     Float
+  passed       Boolean
+  takenAt      DateTime @default(now())
+
+  gap        CompetencyGap @relation(fields: [gapId], references: [id], onDelete: Cascade)
+  assessment Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@index([gapId])
+  @@index([gapId, takenAt])
+}
+
+model Resource {
+  id        String         @id @default(uuid())
+  topicId   String
+  level     SkillLevel
+  type      ResourceType
+  title     String
+  content   String // Markdown notes OR YouTube Video ID
+  metadata  Json? // { channelTitle, thumbnails, duration }
+  source    ResourceSource @default(AI)
+  pinned    Boolean        @default(false)
+  hidden    Boolean        @default(false)
+  createdAt DateTime       @default(now())
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId, level, type])
+  @@index([topicId, level, hidden, type, pinned, createdAt])
+}
+
+model QuestionReport {
+  id           String       @id @default(uuid())
+  questionId   String
+  assessmentId String
+  userId       String
+  reason       ReportReason
+  comment      String
+  status       ReportStatus @default(OPEN)
+  adminNote    String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([status])
+  @@index([userId, createdAt])
+  @@index([questionId, status])
+}
+
+model AiLog {
+  id            String   @id @default(uuid())
+  provider      String
+  keyIndex      Int?
+  model         String
+  promptVersion String
+  endpoint      String
+  latencyMs     Int
+  success       Boolean
+  errorDetails  String?
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt, success])
+}
