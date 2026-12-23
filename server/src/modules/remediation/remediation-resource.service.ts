@@ -1,0 +1,103 @@
+import { generateAndCacheStudyNotes } from "../ai/ai-refill.service";
+import type { AiStore } from "../ai/ai.types";
+import {
+  RemediationNotFoundError,
+  type GapResourceDto,
+  type RemediationStore,
+} from "./remediation.types";
+
+/**
+ * Loads study notes (`type = NOTES`) and cached YouTube videos (`type = VIDEO`)
+ * for a user-owned gap's `(topicId, level)`:
+ * 1. Returns cached AI notes (`source = "AI"`) + cached `VIDEO` rows immediately if present.
+ * 2. Otherwise generates AI notes + common issues + focus suggestions once via Gemini
+ *    (using recent missed question context) and caches them in PostgreSQL.
+ * 3. Falls back cleanly to cached `SEED` notes + cached `VIDEO` rows when offline or unconfigured.
+ * Zero live YouTube API calls are ever made here.
+ */
+export async function getGapResources(
+  store: RemediationStore,
+  userId: string,
+  gapId: string
+): Promise<GapResourceDto[]> {
+  const gap = await store.competencyGap.findFirst({
+    where: { id: gapId, userId },
+    select: {
+      topicId: true,
+      topic: {
+        select: {
+          name: true,
+          level: true,
+          skill: { select: { name: true } },
+        },
+      },
+    },
+  });
+
+  if (!gap) {
+    throw new RemediationNotFoundError();
+  }
+
+  const cached: GapResourceDto[] = await store.resource.findMany({
+    where: {
+      topicId: gap.topicId,
+      level: gap.topic.level,
+      type: { in: ["NOTES", "VIDEO"] },
+      hidden: false,
+    },
+    orderBy: [{ pinned: "desc" }, { createdAt: "desc" }],
+    select: {
+      id: true,
+      topicId: true,
+      level: true,
+      type: true,
+      title: true,
+      content: true,
+      metadata: true,
+      source: true,
+      pinned: true,
+      createdAt: true,
+    },
+  });
+
+  const notes = cached.filter((r) => r.type === "NOTES");
+  const videos = cached.filter((r) => r.type === "VIDEO");
+
+  const cachedAi = notes.filter((r) => r.source === "AI");
+  if (cachedAi.length > 0) {
+    return [...cachedAi, ...videos];
+  }
+
+  let missedQuestionTexts: string[] = [];
+  if (store.aiLog && store.resource?.create && store.assessmentAnswer?.findMany) {
+    const missed = await store.assessmentAnswer.findMany({
+      where: {
+        isCorrect: false,
+        question: { topicId: gap.topicId },
+        assessment: { userId, status: "COMPLETED" },
+      },
+      orderBy: { assessment: { submittedAt: "desc" } },
+      take: 3,
+      select: { questionTextSnapshot: true },
+    });
+    if (Array.isArray(missed)) {
+      missedQuestionTexts = missed.map(
+        (m: { questionTextSnapshot: string }) => m.questionTextSnapshot
+      );
+    }
+  }
+
+  const generated = await generateAndCacheStudyNotes(
+    store as Partial<AiStore>,
+    {
+      topicId: gap.topicId,
+      topicName: gap.topic.name ?? "Topic",
+      skillName: gap.topic.skill?.name ?? "Software Engineering",
+      level: gap.topic.level,
+      missedQuestionTexts,
+    }
+  );
+
+  const selectedNotes = generated ? [generated] : notes;
+  return [...selectedNotes, ...videos];
+}
