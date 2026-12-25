@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  .dark {
+    /* Strict 60-30-10 Solid Palette: #050507 Canvas / #0C0C0F Panel / #FACC15 Accent */
+    --background: 240 17% 2%;
+    --foreground: 0 0% 96%;
+    --card: 240 11% 5%;
+    --card-foreground: 0 0% 96%;
+    --popover: 240 11% 5%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 48 96% 53%;
+    --primary-foreground: 0 0% 0%;
+    --secondary: 240 10% 8%;
+    --secondary-foreground: 0 0% 94%;
+    --muted: 240 10% 8%;
+    --muted-foreground: 240 5% 64%;
+    --accent: 240 10% 10%;
+    --accent-foreground: 0 0% 96%;
+    --destructive: 350 80% 58%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 11% 13%;
+    --input: 240 11% 13%;
+    --ring: 48 96% 53%;
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* View Transitions API circular reveal for theme toggler */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@keyframes aurora-text-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.animate-aurora-text {
+  background-size: 250% auto;
+  animation: aurora-text-shift 6s ease-in-out infinite;
+}
+
+@keyframes meteor-fall {
+  0% {
+    transform: rotate(var(--meteor-angle, 140deg)) translateX(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: rotate(var(--meteor-angle, 140deg)) translateX(140vmax);
+    opacity: 0;
+  }
+}
+
+.animate-meteor {
+  animation: meteor-fall linear infinite both;
+  will-change: transform, opacity;
+}
+
+@keyframes border-beam-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.animate-border-beam {
+  animation: border-beam-spin var(--beam-duration, 7s) linear infinite;
+}
