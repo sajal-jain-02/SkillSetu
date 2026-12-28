@@ -66,7 +66,7 @@ export interface ModerationQueueItemDto {
   options: string[];
   correctIndex: number;
   explanation: string;
-  source: "SEED" | "AI";
+  source: "SEED" | "MANUAL" | "AI";
   status: QuestionStatus;
   answerCount: number;
   correctCount: number;

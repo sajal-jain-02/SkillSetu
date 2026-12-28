@@ -36,7 +36,7 @@ export interface GapResourceDto {
   title: string;
   content: string;
   metadata: unknown;
-  source: "SEED" | "AI" | "YOUTUBE";
+  source: "AI" | "YOUTUBE" | "MANUAL";
   pinned: boolean;
   createdAt: string;
 }

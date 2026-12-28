@@ -190,8 +190,8 @@ export async function saveDraftAnswer(
 export async function abandonAssessment(
   token: string,
   assessmentId: string
-): Promise<{ abandoned: boolean }> {
-  return apiFetch<{ abandoned: boolean }>(
+): Promise<{ id: string; status: string }> {
+  return apiFetch<{ id: string; status: string }>(
     `/api/assessments/${assessmentId}/abandon`,
     {
       method: "POST",

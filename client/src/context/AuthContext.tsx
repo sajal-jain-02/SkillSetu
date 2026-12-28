@@ -67,6 +67,29 @@ function removeStoredKey(key: string): void {
   }
 }
 
+function clearResumeAuditStorage(): void {
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const key = window.sessionStorage.key(i);
+      if (
+        key &&
+        (key === "skillsetu_resume_audit" ||
+          key === "skillsetu_resume_audits" ||
+          key.startsWith("skillsetu_resume_audit:") ||
+          key.startsWith("skillsetu_resume_audits:"))
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function clearSessionActivity(): void {
   removeStoredKey(AWAY_SINCE_STORAGE_KEY);
   removeStoredKey(LAST_VISIBLE_STORAGE_KEY);
@@ -114,6 +137,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
   const lastTokenRef = useRef<string | null>(null);
+  const inFlightProfileRef = useRef<{
+    token: string;
+    promise: Promise<void>;
+  } | null>(null);
   const expiringRef = useRef(false);
   const isAuthenticated = Boolean(session);
 
@@ -121,31 +148,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (nextSession: Session | null, force = false) => {
       if (!nextSession) {
         lastTokenRef.current = null;
+        inFlightProfileRef.current = null;
         setUser(null);
         setProfileError(null);
         return;
       }
 
-      if (!force && lastTokenRef.current === nextSession.access_token) {
-        return;
-      }
-      lastTokenRef.current = nextSession.access_token;
+      const accessToken = nextSession.access_token;
 
-      try {
-        setProfileError(null);
-        const data = await apiFetch<{ user: AuthUser }>("/api/me", {
-          token: nextSession.access_token,
-        });
-        setUser(data.user);
-      } catch (err) {
-        lastTokenRef.current = null;
-        setUser(null);
-        const message =
-          err instanceof Error
-            ? err.message
-            : "Unable to load your profile from the server.";
-        setProfileError(message);
+      if (!force) {
+        if (inFlightProfileRef.current?.token === accessToken) {
+          return inFlightProfileRef.current.promise;
+        }
+        if (lastTokenRef.current === accessToken) {
+          return;
+        }
       }
+
+      let requestPromise!: Promise<void>;
+      requestPromise = (async () => {
+        try {
+          setProfileError(null);
+          const data = await apiFetch<{ user: AuthUser }>("/api/me", {
+            token: accessToken,
+          });
+          if (inFlightProfileRef.current?.promise === requestPromise) {
+            lastTokenRef.current = accessToken;
+            setUser(data.user);
+          }
+        } catch (err) {
+          if (inFlightProfileRef.current?.promise === requestPromise) {
+            lastTokenRef.current = null;
+            setUser(null);
+            const message =
+              err instanceof Error
+                ? err.message
+                : "Unable to load your profile from the server.";
+            setProfileError(message);
+          }
+        } finally {
+          if (inFlightProfileRef.current?.promise === requestPromise) {
+            inFlightProfileRef.current = null;
+          }
+        }
+      })();
+
+      inFlightProfileRef.current = {
+        token: accessToken,
+        promise: requestPromise,
+      };
+
+      return requestPromise;
     },
     []
   );
@@ -154,7 +207,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (expiringRef.current) return;
     expiringRef.current = true;
     clearSessionActivity();
+    clearResumeAuditStorage();
     lastTokenRef.current = null;
+    inFlightProfileRef.current = null;
     setSession(null);
     setUser(null);
     setProfileError(null);
@@ -359,6 +414,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     clearSessionActivity();
+    clearResumeAuditStorage();
+    inFlightProfileRef.current = null;
     await supabase.auth.signOut();
     lastTokenRef.current = null;
     setSession(null);
