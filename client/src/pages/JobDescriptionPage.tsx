@@ -87,7 +87,7 @@ export function JobDescriptionPage() {
   }
 
   async function handleActivateSaved(target: TargetRoleDto) {
-    if (!token) return;
+    if (!token || activatingId !== null) return;
     const previousJds = savedJds;
     const previousSelected = selectedSaved;
 
@@ -183,6 +183,14 @@ export function JobDescriptionPage() {
         </div>
       </header>
 
+      {/* Visible Page-Level Error Banner */}
+      {errorMessage && (
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400 flex items-start gap-2">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
       {/* Full-Width JD Input Form */}
       {!analysis && !selectedSaved && (
         <form
@@ -205,13 +213,6 @@ export function JobDescriptionPage() {
             placeholder="Paste the role responsibilities, required stack, and qualifications here..."
             className="w-full rounded-lg border border-[#23232B] bg-[#050507] p-4 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#FACC15]/50"
           />
-
-          {errorMessage && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400 flex items-start gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-slate-400">
@@ -376,8 +377,8 @@ export function JobDescriptionPage() {
                   <div
                     key={item.id}
                     className={cn(
-                      "py-3.5 flex items-center justify-between gap-3",
-                      isViewed && "bg-[#141418] -mx-2 px-2 rounded-md"
+                      "py-3.5 px-2.5 flex items-center justify-between gap-3 rounded-md",
+                      isViewed && "bg-[#141418]"
                     )}
                   >
                     <button
@@ -402,7 +403,7 @@ export function JobDescriptionPage() {
                       type="button"
                       size="sm"
                       variant={item.isActive ? "default" : "outline"}
-                      disabled={item.isActive || activatingId === item.id}
+                      disabled={item.isActive || activatingId !== null}
                       onClick={() => void handleActivateSaved(item)}
                       className="h-7 text-[11px] px-2.5 shrink-0"
                     >

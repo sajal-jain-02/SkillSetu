@@ -37,6 +37,8 @@ export function GapRemediationWorkspace({
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     if (mode === "page") {
@@ -72,6 +74,7 @@ export function GapRemediationWorkspace({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setMenuOpen(false);
+        triggerRef.current?.focus();
       }
     }
 
@@ -101,7 +104,7 @@ export function GapRemediationWorkspace({
             className="group w-full py-5 px-3 text-left transition-colors hover:bg-white/[0.03] flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0 flex items-start gap-4">
-              <span className="font-mono text-sm text-slate-500 pt-0.5 w-6 shrink-0">
+              <span className="font-mono text-sm text-slate-400 pt-0.5 w-6 shrink-0">
                 {index + 1}.
               </span>
               <div className="min-w-0 space-y-1">
@@ -154,6 +157,62 @@ export function GapRemediationWorkspace({
     selectGap(gaps[nextIdx].id);
   }
 
+  function focusOption(index: number) {
+    window.requestAnimationFrame(() => {
+      optionRefs.current[index]?.focus();
+    });
+  }
+
+  function handleTriggerKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
+    if (gaps.length <= 1) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!menuOpen) {
+        setMenuOpen(true);
+        focusOption(activeIndex);
+      } else {
+        focusOption((activeIndex + 1) % gaps.length);
+      }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!menuOpen) {
+        setMenuOpen(true);
+        focusOption(activeIndex);
+      } else {
+        focusOption((activeIndex - 1 + gaps.length) % gaps.length);
+      }
+    } else if (e.key === "Escape" && menuOpen) {
+      e.preventDefault();
+      setMenuOpen(false);
+    }
+  }
+
+  function handleListboxKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (gaps.length <= 1) return;
+    const currentFocused = optionRefs.current.findIndex(
+      (el) => el === document.activeElement
+    );
+    const baseIndex = currentFocused >= 0 ? currentFocused : activeIndex;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      optionRefs.current[(baseIndex + 1) % gaps.length]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      optionRefs.current[(baseIndex - 1 + gaps.length) % gaps.length]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      optionRefs.current[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      optionRefs.current[gaps.length - 1]?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setMenuOpen(false);
+      triggerRef.current?.focus();
+    }
+  }
+
   return (
     <div className={cn("space-y-6", mode === "embedded" && "pt-2")}>
       {/* Bigger 1-Line Topic Bar (Back to List + Dropdown + Prev/Next Stepper — Zero Horizontal Scroll) */}
@@ -172,11 +231,19 @@ export function GapRemediationWorkspace({
 
           <div ref={dropdownRef} className="relative min-w-0 flex-1 max-w-2xl">
             <button
+              ref={triggerRef}
               type="button"
               disabled={gaps.length <= 1}
               aria-haspopup="listbox"
               aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setMenuOpen((prev) => {
+                  const next = !prev;
+                  if (next) focusOption(activeIndex);
+                  return next;
+                });
+              }}
+              onKeyDown={handleTriggerKeyDown}
               className={cn(
                 "w-full min-h-11 flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-left transition-colors",
                 gaps.length > 1
@@ -208,26 +275,33 @@ export function GapRemediationWorkspace({
               <div
                 role="listbox"
                 aria-label="Select competency gap topic"
-                className="absolute left-0 right-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-xl border border-[#1E293B] bg-[#0B101B] p-2 shadow-2xl space-y-1"
+                onKeyDown={handleListboxKeyDown}
+                className="absolute left-0 right-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-xl border border-[#1D1D24] bg-[#0C0C0F] p-2 shadow-2xl space-y-1"
               >
                 {gaps.map((gap, index) => {
                   const isSelected = gap.id === activeGap.id;
                   return (
                     <button
                       key={gap.id}
+                      ref={(el) => {
+                        optionRefs.current[index] = el;
+                      }}
                       role="option"
                       aria-selected={isSelected}
                       type="button"
-                      onClick={() => selectGap(gap.id)}
+                      onClick={() => {
+                        selectGap(gap.id);
+                        triggerRef.current?.focus();
+                      }}
                       className={cn(
-                        "w-full flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors",
+                        "w-full flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#FACC15]",
                         isSelected
                           ? "bg-[#FACC15]/10 text-[#FACC15]"
                           : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
                       )}
                     >
                       <div className="min-w-0 flex items-center gap-3">
-                        <span className="font-mono text-xs text-slate-500 w-5 shrink-0">
+                        <span className="font-mono text-xs text-slate-400 w-5 shrink-0">
                           {index + 1}.
                         </span>
                         <div className="min-w-0">

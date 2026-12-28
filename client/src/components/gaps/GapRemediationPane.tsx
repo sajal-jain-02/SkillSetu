@@ -97,8 +97,8 @@ function GapStudyNotes({
       <div className="py-6 border-y border-border/70 text-xs text-muted-foreground flex items-center gap-2.5">
         <BookOpen className="h-4 w-4 shrink-0" />
         <span>
-          No cached study notes are stored for this topic yet. Confirm review
-          below once you have studied this concept to unlock the 5-question
+          No study notes are stored for this topic yet. Confirm review below
+          once you have studied this concept to unlock the 5-question
           mini-retest.
         </span>
       </div>
@@ -112,14 +112,9 @@ function GapStudyNotes({
           key={note.id}
           className="border-y border-border/70 py-5 space-y-3"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold tracking-tight text-foreground">
-              {note.title}
-            </h4>
-            <span className="text-[11px] font-mono text-muted-foreground">
-              {note.source}
-            </span>
-          </div>
+          <h4 className="text-sm font-semibold tracking-tight text-foreground">
+            {note.title}
+          </h4>
 
           <div
             className="text-sm leading-relaxed text-muted-foreground space-y-2.5 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-foreground [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-foreground [&_h2]:pt-2 [&_h3]:text-sm [&_h3]:font-medium [&_h3]:text-foreground [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_code]:text-foreground [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted/70 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_strong]:text-foreground"
@@ -183,7 +178,8 @@ function GapVideoVault({
           <span>Video Tutorials</span>
         </div>
         <span className="text-xs font-mono tabular-nums text-muted-foreground">
-          {validVideos.length} cached
+          {validVideos.length}{" "}
+          {validVideos.length === 1 ? "video" : "videos"}
         </span>
       </div>
 
@@ -209,8 +205,8 @@ function GapVideoVault({
                 />
               </div>
 
-              <div className="p-3.5 flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
+              <div className="p-3.5 flex-1 flex flex-col items-start justify-between gap-2.5">
+                <div className="w-full min-w-0 space-y-1">
                   <h4 className="text-xs font-medium text-foreground leading-snug line-clamp-2">
                     {video.title}
                   </h4>
@@ -225,7 +221,7 @@ function GapVideoVault({
                   href={watchUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[#FACC15] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#FACC15] hover:underline"
                 >
                   <span>Watch on YouTube</span>
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -364,17 +360,9 @@ export function GapRemediationPane({
   return (
     <div className="space-y-6">
       <FullScreenLoader
-        open={startingRetest || loadingNotes}
-        title={
-          startingRetest
-            ? "Preparing Topic Mini-Retest"
-            : "Loading study resources"
-        }
-        subtitle={
-          startingRetest
-            ? "Selecting 5 targeted questions for this topic..."
-            : "Fetching study notes and tutorial videos..."
-        }
+        open={startingRetest}
+        title="Preparing Topic Mini-Retest"
+        subtitle="Selecting 5 targeted questions for this topic..."
       />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
@@ -417,7 +405,7 @@ export function GapRemediationPane({
       </label>
 
       {errorMessage && (
-        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-400 flex flex-col gap-2">
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400 flex flex-col gap-2">
           <div className="flex items-start gap-2">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{errorMessage}</span>

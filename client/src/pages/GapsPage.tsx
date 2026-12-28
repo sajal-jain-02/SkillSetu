@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -18,9 +18,11 @@ const FILTER_TABS: Array<{ key: FilterTab; label: string }> = [
 ];
 
 export function GapsPage() {
-  const { session } = useAuth();
+  const { session, user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const token = session?.access_token;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
 
   const initialTab = (searchParams.get("status") as FilterTab | null) ?? "ALL";
   const initialGapId = searchParams.get("gapId");
@@ -31,20 +33,33 @@ export function GapsPage() {
   const [gaps, setGaps] = useState<GapListItemDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
+  const prevFilterRef = useRef<FilterTab | null>(null);
+  const loadKey = token ? `${user?.id ?? ""}:${filter}` : null;
 
   useEffect(() => {
-    if (!token) return;
+    const currentToken = tokenRef.current;
+    if (!currentToken || !loadKey) return;
     let active = true;
 
-    async function load() {
-      setLoading(true);
+    const isInitialOrFilterChange =
+      !hasLoadedRef.current || prevFilterRef.current !== filter;
+
+    async function load(accessToken: string) {
+      if (isInitialOrFilterChange) {
+        setLoading(true);
+      }
       setErrorMessage(null);
       try {
         const rows = await fetchGaps(
-          token!,
+          accessToken,
           filter === "ALL" ? undefined : filter
         );
-        if (active) setGaps(rows);
+        if (active) {
+          setGaps(rows);
+          hasLoadedRef.current = true;
+          prevFilterRef.current = filter;
+        }
       } catch (err) {
         if (active) {
           setErrorMessage(
@@ -56,11 +71,11 @@ export function GapsPage() {
       }
     }
 
-    void load();
+    void load(currentToken);
     return () => {
       active = false;
     };
-  }, [token, filter]);
+  }, [loadKey, filter]);
 
   function handleSelectGapId(nextGapId: string | null) {
     const nextParams = new URLSearchParams(searchParams);
@@ -104,7 +119,7 @@ export function GapsPage() {
         </div>
 
         {/* Matte segmented status filter */}
-        <div className="inline-flex rounded-lg border border-border bg-card/60 p-1 w-fit">
+        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-card/60 p-1 w-fit max-w-full">
           {FILTER_TABS.map((tab) => (
             <button
               key={tab.key}

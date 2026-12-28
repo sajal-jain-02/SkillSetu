@@ -1,4 +1,10 @@
-import { useEffect, useState, type ChangeEvent, type DragEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -34,7 +40,6 @@ import { cn } from "@/lib/utils";
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const LEVELS: SkillLevel[] = ["BEGINNER", "INTERMEDIATE", "ADVANCED"];
-const AUDITS_STORAGE_KEY = "skillsetu_resume_audits";
 
 interface StoredResumeAuditEntry {
   id: string;
@@ -43,9 +48,18 @@ interface StoredResumeAuditEntry {
   analysis: ResumeAnalysisResultDto;
 }
 
-function readSavedAudits(): StoredResumeAuditEntry[] {
+function getAuditsStorageKey(userId?: string): string | null {
+  return userId ? `skillsetu_resume_audits:${userId}` : null;
+}
+
+function getLatestAuditStorageKey(userId?: string): string | null {
+  return userId ? `skillsetu_resume_audit:${userId}` : null;
+}
+
+function readSavedAudits(storageKey: string | null): StoredResumeAuditEntry[] {
+  if (!storageKey) return [];
   try {
-    const raw = sessionStorage.getItem(AUDITS_STORAGE_KEY);
+    const raw = sessionStorage.getItem(storageKey);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as StoredResumeAuditEntry[];
     return Array.isArray(parsed) ? parsed : [];
@@ -55,13 +69,16 @@ function readSavedAudits(): StoredResumeAuditEntry[] {
 }
 
 export function ResumeAnalysisPage() {
-  const { session } = useAuth();
+  const { session, user } = useAuth();
   const navigate = useNavigate();
   const token = session?.access_token;
+  const auditsStorageKey = getAuditsStorageKey(user?.id);
+  const latestAuditStorageKey = getLatestAuditStorageKey(user?.id);
 
   const [savedAudits, setSavedAudits] = useState<StoredResumeAuditEntry[]>(() =>
-    readSavedAudits()
+    readSavedAudits(auditsStorageKey)
   );
+  const loadedKeyRef = useRef<string | null>(auditsStorageKey);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeAuditId, setActiveAuditId] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -73,12 +90,18 @@ export function ResumeAnalysisPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (loadedKeyRef.current !== auditsStorageKey) {
+      loadedKeyRef.current = auditsStorageKey;
+      setSavedAudits(readSavedAudits(auditsStorageKey));
+      return;
+    }
+    if (!auditsStorageKey) return;
     try {
-      sessionStorage.setItem(AUDITS_STORAGE_KEY, JSON.stringify(savedAudits));
+      sessionStorage.setItem(auditsStorageKey, JSON.stringify(savedAudits));
     } catch {
       // Ignore storage quota errors
     }
-  }, [savedAudits]);
+  }, [auditsStorageKey, savedAudits]);
 
   async function processFile(file: File) {
     setErrorMessage(null);
@@ -110,20 +133,22 @@ export function ResumeAnalysisPage() {
       setActiveAuditId(entry.id);
       setSavedAudits((prev) => [entry, ...prev].slice(0, 10));
 
-      try {
-        sessionStorage.setItem(
-          "skillsetu_resume_audit",
-          JSON.stringify({
-            fileName: file.name,
-            skills: result.suggestedSkills.map((s) => ({
-              skillId: s.skillId,
-              skillName: s.skillName,
-              suggestedLevel: s.suggestedLevel,
-            })),
-          })
-        );
-      } catch {
-        // Ignore storage quota errors
+      if (latestAuditStorageKey) {
+        try {
+          sessionStorage.setItem(
+            latestAuditStorageKey,
+            JSON.stringify({
+              fileName: file.name,
+              skills: result.suggestedSkills.map((s) => ({
+                skillId: s.skillId,
+                skillName: s.skillName,
+                suggestedLevel: s.suggestedLevel,
+              })),
+            })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
       }
     } catch (err) {
       setErrorMessage(
@@ -225,7 +250,7 @@ export function ResumeAnalysisPage() {
           <label
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
-            className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[#23232B] bg-[#050507]/70 p-12 text-center cursor-pointer hover:border-[#FACC15]/60 transition-colors"
+            className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[#23232B] bg-[#050507]/70 p-12 text-center cursor-pointer hover:border-[#FACC15]/60 focus-within:ring-2 focus-within:ring-[#FACC15]/50 transition-colors"
           >
             <input
               type="file"
@@ -402,10 +427,8 @@ export function ResumeAnalysisPage() {
                     type="button"
                     onClick={() => handleOpenSavedAudit(entry)}
                     className={cn(
-                      "w-full py-3.5 text-left transition-colors",
-                      isViewed
-                        ? "bg-[#141418] -mx-2 px-2 rounded-md"
-                        : "hover:bg-[#0C0C0F]"
+                      "w-full py-3.5 px-2.5 text-left transition-colors rounded-md",
+                      isViewed ? "bg-[#141418]" : "hover:bg-[#0C0C0F]"
                     )}
                   >
                     <div className="text-sm font-medium text-white truncate">
