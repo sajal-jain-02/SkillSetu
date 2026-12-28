@@ -144,36 +144,44 @@ export async function scheduleLowPoolRefills(
       continue;
     }
 
-    const topicRow = await aiStore.topic.findFirst({
-      where: { id: target.topicId },
-      select: {
-        name: true,
-        skill: { select: { name: true } },
-      },
-    });
-    if (!topicRow) {
-      continue;
-    }
-
     inFlightTopicRefills.add(topicKey);
-    topicLastRefillAt.set(topicKey, Date.now());
-    recordUserRefill(userId, Date.now());
-
-    // Non-blocking background refill (wrapped in try/finally)
-    void runQuestionGenerationPipeline({
-      store: aiStore,
-      topicId: target.topicId,
-      topicName: topicRow.name ?? target.topicName,
-      skillName: topicRow.skill?.name ?? "Software Engineering",
-      level: target.level,
-      count: 4,
-      env,
-      fetchFn,
-    })
-      .catch(() => undefined)
-      .finally(() => {
-        inFlightTopicRefills.delete(topicKey);
+    let launchedBackgroundRefill = false;
+    try {
+      const topicRow = await aiStore.topic.findFirst({
+        where: { id: target.topicId },
+        select: {
+          name: true,
+          skill: { select: { name: true } },
+        },
       });
+      if (!topicRow) {
+        continue;
+      }
+
+      topicLastRefillAt.set(topicKey, Date.now());
+      recordUserRefill(userId, Date.now());
+
+      // Non-blocking background refill (wrapped in try/finally)
+      void runQuestionGenerationPipeline({
+        store: aiStore,
+        topicId: target.topicId,
+        topicName: topicRow.name ?? target.topicName,
+        skillName: topicRow.skill?.name ?? "Software Engineering",
+        level: target.level,
+        count: 4,
+        env,
+        fetchFn,
+      })
+        .catch(() => undefined)
+        .finally(() => {
+          inFlightTopicRefills.delete(topicKey);
+        });
+      launchedBackgroundRefill = true;
+    } finally {
+      if (!launchedBackgroundRefill) {
+        inFlightTopicRefills.delete(topicKey);
+      }
+    }
   }
 }
 

@@ -97,28 +97,31 @@ export async function submitQuestionReport(
       throw err;
     }
 
-    const openReportCount = await tx.questionReport.count({
-      where: {
-        questionId,
-        status: "OPEN",
-      },
-    });
-
-    let nextStatus: QuestionStatus = question.status;
-    if (
-      openReportCount >= SYSTEM_CONFIG.AUTO_HIDE_REPORT_THRESHOLD &&
-      question.status !== "RETIRED"
-    ) {
-      nextStatus = "HIDDEN";
-    }
-
-    await tx.question.update({
+    const incremented = await tx.question.update({
       where: { id: questionId },
       data: {
-        reportCount: openReportCount,
-        ...(nextStatus !== question.status ? { status: nextStatus } : {}),
+        reportCount: { increment: 1 },
+      },
+      select: {
+        id: true,
+        status: true,
+        reportCount: true,
       },
     });
+
+    const openReportCount = incremented.reportCount;
+    let nextStatus: QuestionStatus = incremented.status;
+    if (
+      openReportCount >= SYSTEM_CONFIG.AUTO_HIDE_REPORT_THRESHOLD &&
+      incremented.status !== "RETIRED" &&
+      incremented.status !== "HIDDEN"
+    ) {
+      await tx.question.update({
+        where: { id: questionId },
+        data: { status: "HIDDEN" },
+      });
+      nextStatus = "HIDDEN";
+    }
 
     return {
       report: createdReport,

@@ -18,6 +18,33 @@ const TARGET_ROLE_INCLUDE = {
   },
 };
 
+function isRetryableTxError(err: unknown): boolean {
+  if (typeof err !== "object" || err === null || !("code" in err)) {
+    return false;
+  }
+  const code = (err as { code?: unknown }).code;
+  return code === "P2002" || code === "P2034";
+}
+
+async function runRoleTransactionWithRetry<T>(
+  store: Pick<RoleStore, "$transaction">,
+  fn: (tx: any) => Promise<T>,
+  maxAttempts = 3
+): Promise<T> {
+  let attempt = 0;
+  while (true) {
+    attempt += 1;
+    try {
+      return await store.$transaction(fn);
+    } catch (err) {
+      if (attempt < maxAttempts && isRetryableTxError(err)) {
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 function mapTargetRole(row: any): TargetRoleDto {
   return {
     id: row.id,
@@ -137,13 +164,13 @@ export async function createTargetRole(
     }
   }
 
-  const created = await store.$transaction(async (tx: any) => {
+  const created = await runRoleTransactionWithRetry(store, async (tx: any) => {
     await tx.targetRole.updateMany({
       where: { userId, isActive: true },
       data: { isActive: false },
     });
 
-    return tx.targetRole.create({
+    const createdRow = await tx.targetRole.create({
       data: {
         userId,
         source: input.source,
@@ -159,6 +186,13 @@ export async function createTargetRole(
       },
       include: TARGET_ROLE_INCLUDE,
     });
+
+    await tx.targetRole.updateMany({
+      where: { userId, isActive: true, id: { not: createdRow.id } },
+      data: { isActive: false },
+    });
+
+    return createdRow;
   });
 
   return mapTargetRole(created);
@@ -188,25 +222,33 @@ export async function activateTargetRole(
   userId: string,
   targetRoleId: string
 ): Promise<TargetRoleDto> {
-  const existing = await store.targetRole.findFirst({
-    where: { id: targetRoleId, userId },
-    select: { id: true },
-  });
+  const updated = await runRoleTransactionWithRetry(store, async (tx: any) => {
+    const existing = await tx.targetRole.findFirst({
+      where: { id: targetRoleId, userId },
+      select: { id: true },
+    });
 
-  if (!existing) {
-    throw new RoleNotFoundError();
-  }
+    if (!existing) {
+      throw new RoleNotFoundError();
+    }
 
-  const updated = await store.$transaction(async (tx: any) => {
     await tx.targetRole.updateMany({
-      where: { userId, isActive: true },
+      where: { userId, isActive: true, id: { not: targetRoleId } },
       data: { isActive: false },
     });
-    return tx.targetRole.update({
+
+    const updatedRow = await tx.targetRole.update({
       where: { id: targetRoleId },
       data: { isActive: true },
       include: TARGET_ROLE_INCLUDE,
     });
+
+    await tx.targetRole.updateMany({
+      where: { userId, isActive: true, id: { not: targetRoleId } },
+      data: { isActive: false },
+    });
+
+    return updatedRow;
   });
 
   return mapTargetRole(updated);

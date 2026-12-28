@@ -1,10 +1,10 @@
 import { Prisma } from "@prisma/client";
-import type { AuthUser, VerifiedJwtClaims } from "./auth.types";
+import { AuthError, type AuthUser, type VerifiedJwtClaims } from "./auth.types";
 
 export interface UserProvisioningStore {
   user: {
     findUnique(args: {
-      where: { authId: string };
+      where: { authId: string } | { email: string };
     }): Promise<AuthUser | null>;
     create(args: {
       data: {
@@ -32,7 +32,7 @@ function isUniqueConstraintError(err: unknown): boolean {
 /**
  * Looks up the User by `authId` first and provisions a `LEARNER` row only when
  * missing (avoiding an unnecessary upsert write on every authenticated request).
- * Recovers cleanly from concurrent first-request `P2002` unique races.
+ * Recovers cleanly from concurrent first-request `P2002` races on `authId` or `email`.
  */
 export async function resolveOrProvisionUser(
   store: UserProvisioningStore,
@@ -56,11 +56,23 @@ export async function resolveOrProvisionUser(
     });
   } catch (err) {
     if (isUniqueConstraintError(err)) {
-      const racedUser = await store.user.findUnique({
+      const racedByAuthId = await store.user.findUnique({
         where: { authId: claims.authId },
       });
-      if (racedUser) {
-        return racedUser;
+      if (racedByAuthId) {
+        return racedByAuthId;
+      }
+
+      const existingByEmail = await store.user.findUnique({
+        where: { email: claims.email },
+      });
+      if (existingByEmail) {
+        if (existingByEmail.authId === claims.authId) {
+          return existingByEmail;
+        }
+        throw new AuthError(
+          "Email is already associated with another account."
+        );
       }
     }
     throw err;
