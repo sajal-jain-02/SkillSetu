@@ -6,6 +6,7 @@ import { AdminOverviewTab } from "@/components/admin/AdminOverviewTab";
 import { AdminModerationTab } from "@/components/admin/AdminModerationTab";
 import { AdminCurriculumTab } from "@/components/admin/AdminCurriculumTab";
 import { AdminResourcesTab } from "@/components/admin/AdminResourcesTab";
+import { AdminUsersTab } from "@/components/admin/AdminUsersTab";
 
 export function AdminPage() {
   const [activeTab, setActiveTab] = useState("overview");
@@ -42,6 +43,7 @@ export function AdminPage() {
           <TabsTrigger value="moderation">Moderation &amp; AI Gen</TabsTrigger>
           <TabsTrigger value="curriculum">Curriculum</TabsTrigger>
           <TabsTrigger value="resources">Notes &amp; Videos</TabsTrigger>
+          <TabsTrigger value="users">Users</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview">
@@ -58,6 +60,10 @@ export function AdminPage() {
 
         <TabsContent value="resources">
           <AdminResourcesTab refreshSignal={refreshSignal} />
+        </TabsContent>
+
+        <TabsContent value="users">
+          <AdminUsersTab refreshSignal={refreshSignal} />
         </TabsContent>
       </Tabs>
     </div>

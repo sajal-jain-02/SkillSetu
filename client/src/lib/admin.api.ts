@@ -445,3 +445,125 @@ export async function refreshTopicVideos(
     }
   );
 }
+
+export interface AdminUserListItemDto {
+  id: string;
+  name: string;
+  email: string;
+  role: "LEARNER" | "ADMIN";
+  createdAt: string;
+  totalExams: number;
+  passedExams: number;
+  failedExams: number;
+  inProgressExams: number;
+  pendingGaps: number;
+  clearedGaps: number;
+}
+
+export interface AdminUserListResponseDto {
+  users: AdminUserListItemDto[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface AdminUserAssessmentDto {
+  id: string;
+  type: "FULL" | "MINI_RETEST";
+  mode: "SINGLE" | "ALL_IN_ONE";
+  status: "IN_PROGRESS" | "COMPLETED" | "ABANDONED";
+  startedAt: string;
+  submittedAt: string | null;
+  totalQuestions: number;
+  correctCount: number;
+  scorePct: number;
+  passed: boolean | null;
+  skills: Array<{
+    skillName: string;
+    level: SkillLevel;
+    scorePct: number;
+    passed: boolean;
+  }>;
+  retestTopic: {
+    topicName: string;
+    skillName: string;
+    level: SkillLevel;
+  } | null;
+}
+
+export interface AdminUserProfileDto {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: "LEARNER" | "ADMIN";
+    createdAt: string;
+  };
+  summary: {
+    totalExams: number;
+    completedExams: number;
+    passedExams: number;
+    failedExams: number;
+    inProgressExams: number;
+    abandonedExams: number;
+    averageScorePct: number | null;
+    pendingGaps: number;
+    clearedGaps: number;
+  };
+  assessments: AdminUserAssessmentDto[];
+  skillProgress: Array<{
+    skillId: string;
+    skillName: string;
+    category: string;
+    highestLevelCleared: SkillLevel | null;
+    lastAssessedAt: string;
+  }>;
+  gaps: Array<{
+    id: string;
+    topicName: string;
+    skillName: string;
+    level: SkillLevel;
+    status: "SUSPECTED" | "LEARNING" | "CLEARED";
+    attempts: number;
+    retestCount: number;
+    studiedAt: string | null;
+    clearedAt: string | null;
+    updatedAt: string;
+  }>;
+  activeTargetRole: {
+    id: string;
+    name: string;
+    source: "PREDEFINED" | "JD" | "RESUME";
+    createdAt: string;
+    skills: Array<{
+      skillName: string;
+      targetLevel: SkillLevel;
+    }>;
+  } | null;
+}
+
+export async function fetchAdminUsers(
+  token: string,
+  params: { search?: string; page?: number; limit?: number } = {}
+): Promise<AdminUserListResponseDto> {
+  const qs = new URLSearchParams();
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<AdminUserListResponseDto>(`/api/admin/users${suffix}`, {
+    token,
+  });
+}
+
+export async function fetchAdminUserProfile(
+  token: string,
+  userId: string
+): Promise<AdminUserProfileDto> {
+  const data = await apiFetch<{ profile: AdminUserProfileDto }>(
+    `/api/admin/users/${userId}`,
+    { token }
+  );
+  return data.profile;
+}
