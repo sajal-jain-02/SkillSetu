@@ -60,19 +60,23 @@ export function resolveProviderSlots(
   env: NodeJS.ProcessEnv = process.env,
   preferDifferentFrom?: "groq" | "gemini"
 ): ProviderSlot[] {
+  const groqKeys = [
+    readKey(env, "GROQ_API_KEY_1") || readKey(env, "GROQ_API_KEY"),
+    readKey(env, "GROQ_API_KEY_2"),
+    readKey(env, "GROQ_API_KEY_3"),
+  ];
   const groqSlots: ProviderSlot[] = [];
-  for (let i = 1; i <= 3; i += 1) {
-    const apiKey = readKey(env, `GROQ_API_KEY_${i}`);
+  groqKeys.forEach((apiKey, idx) => {
     if (apiKey) {
       groqSlots.push({
         provider: "groq",
-        keyIndex: i,
+        keyIndex: idx + 1,
         apiKey,
         model: AI_CONFIG.PROVIDERS.GROQ.model,
         timeoutMs: AI_CONFIG.PROVIDERS.GROQ.timeoutMs,
       });
     }
-  }
+  });
 
   const geminiKeys = [
     readKey(env, "GEMINI_API_KEY_1") || readKey(env, "GEMINI_API_KEY"),

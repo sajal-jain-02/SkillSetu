@@ -23,6 +23,11 @@ function normalizeToken(raw: string): string {
     .trim();
 }
 
+function containsWholeToken(haystack: string, needle: string): boolean {
+  if (!haystack || !needle) return false;
+  return ` ${haystack} `.includes(` ${needle} `);
+}
+
 /**
  * Matches AI-extracted skill names against PostgreSQL `Skill.name` and `Skill.aliases`
  * (`ROLE-02`, `ROLE-03`), capped at `SYSTEM_CONFIG.MAX_EXTRACTED_SKILLS` (8).
@@ -48,6 +53,10 @@ export function matchExtractedSkills(
     }
   }
 
+  const sortedAliasEntries = Array.from(aliasToSkill.entries()).sort(
+    ([a], [b]) => b.length - a.length
+  );
+
   const matchedMap = new Map<string, MatchedSkillItemDto>();
   const unmatchedSet = new Set<string>();
 
@@ -57,8 +66,11 @@ export function matchExtractedSkills(
 
     let found = aliasToSkill.get(norm);
     if (!found) {
-      for (const [aliasKey, skill] of aliasToSkill.entries()) {
-        if (norm.includes(aliasKey) || aliasKey.includes(norm)) {
+      for (const [aliasKey, skill] of sortedAliasEntries) {
+        if (
+          containsWholeToken(norm, aliasKey) ||
+          containsWholeToken(aliasKey, norm)
+        ) {
           found = skill;
           break;
         }

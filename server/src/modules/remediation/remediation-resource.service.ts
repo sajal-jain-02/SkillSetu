@@ -53,34 +53,42 @@ export async function getGapResources(
     throw new RemediationNotFoundError();
   }
 
-  const cached: GapResourceDto[] = await store.resource.findMany({
-    where: {
-      topicId: gap.topicId,
-      level: gap.topic.level,
-      type: { in: ["NOTES", "VIDEO"] },
-      hidden: false,
-    },
-    orderBy: [{ pinned: "desc" }, { createdAt: "desc" }],
-    select: {
-      id: true,
-      topicId: true,
-      level: true,
-      type: true,
-      title: true,
-      content: true,
-      metadata: true,
-      source: true,
-      pinned: true,
-      createdAt: true,
-    },
-  });
+  const allCached: Array<GapResourceDto & { hidden?: boolean }> =
+    await store.resource.findMany({
+      where: {
+        topicId: gap.topicId,
+        level: gap.topic.level,
+        type: { in: ["NOTES", "VIDEO"] },
+      },
+      orderBy: [{ pinned: "desc" }, { createdAt: "desc" }],
+      select: {
+        id: true,
+        topicId: true,
+        level: true,
+        type: true,
+        title: true,
+        content: true,
+        metadata: true,
+        source: true,
+        pinned: true,
+        hidden: true,
+        createdAt: true,
+      },
+    });
 
-  const notes = cached.filter((r) => r.type === "NOTES");
-  const videos = cached.filter((r) => r.type === "VIDEO");
+  const hasAnyAiNote = allCached.some(
+    (r) => r.type === "NOTES" && r.source === "AI"
+  );
+  const visible: GapResourceDto[] = allCached
+    .filter((r) => r.hidden !== true)
+    .map(({ hidden: _hidden, ...rest }) => rest);
+
+  const notes = visible.filter((r) => r.type === "NOTES");
+  const videos = visible.filter((r) => r.type === "VIDEO");
   const manualNotes = notes.filter((r) => r.source === "MANUAL");
   const cachedAi = notes.filter((r) => r.source === "AI");
 
-  if (cachedAi.length > 0) {
+  if (cachedAi.length > 0 || hasAnyAiNote) {
     return [...sortNotesPinnedFirst([...manualNotes, ...cachedAi]), ...videos];
   }
 

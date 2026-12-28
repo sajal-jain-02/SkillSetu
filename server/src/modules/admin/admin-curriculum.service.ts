@@ -215,6 +215,15 @@ export async function createTopic(
   }
 }
 
+interface CurriculumResourceSyncStore {
+  resource?: {
+    updateMany?: (args: {
+      where: { topicId: string };
+      data: { level: NonNullable<UpdateTopicInput["level"]> };
+    }) => Promise<unknown>;
+  };
+}
+
 export async function updateTopic(
   store: AdminCurriculumStore,
   topicId: string,
@@ -222,7 +231,7 @@ export async function updateTopic(
 ) {
   const existing = await store.topic.findUnique({
     where: { id: topicId },
-    select: { id: true },
+    select: { id: true, level: true },
   });
   if (!existing) {
     throw new AdminNotFoundError("Topic not found.");
@@ -237,6 +246,19 @@ export async function updateTopic(
         ...(input.approved !== undefined ? { approved: input.approved } : {}),
       },
     });
+    const resourceStore = (
+      store as AdminCurriculumStore & CurriculumResourceSyncStore
+    ).resource;
+    if (
+      input.level !== undefined &&
+      input.level !== existing.level &&
+      resourceStore?.updateMany
+    ) {
+      await resourceStore.updateMany({
+        where: { topicId },
+        data: { level: input.level },
+      });
+    }
     invalidateSkillsCatalogCache();
     return updated;
   } catch (err) {

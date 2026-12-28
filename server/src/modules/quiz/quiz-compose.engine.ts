@@ -183,6 +183,10 @@ export async function composeQuiz(
           }
         }
       }
+
+      if (pickedForSkill === 0) {
+        throw new InsufficientQuestionsError();
+      }
     }
   }
 

@@ -28,6 +28,7 @@ export function scrubResumePii(rawText: string): string {
     // Strip likely top-2 header name/contact lines if not a section heading
     if (
       index < 2 &&
+      trimmed.length <= 120 &&
       !looksLikeSectionHeading(trimmed) &&
       (trimmed.split(/\s+/).length <= 5 ||
         EMAIL_REGEX.test(trimmed) ||
