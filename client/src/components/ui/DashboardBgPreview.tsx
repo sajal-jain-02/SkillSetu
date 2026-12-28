@@ -113,12 +113,12 @@ export function DashboardBgPreview() {
     }
 
     window.addEventListener("mousemove", handleMove, { passive: true });
-    window.addEventListener("mouseleave", handleLeave);
+    document.addEventListener("mouseleave", handleLeave);
     window.addEventListener("resize", handleResize, { passive: true });
 
     return () => {
       window.removeEventListener("mousemove", handleMove);
-      window.removeEventListener("mouseleave", handleLeave);
+      document.removeEventListener("mouseleave", handleLeave);
       window.removeEventListener("resize", handleResize);
       if (rafIdRef.current !== null) {
         window.cancelAnimationFrame(rafIdRef.current);

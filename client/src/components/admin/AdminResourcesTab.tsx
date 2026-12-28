@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -36,6 +36,10 @@ export function AdminResourcesTab({
 }: AdminResourcesTabProps) {
   const { session } = useAuth();
   const token = session?.access_token;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const hasToken = Boolean(token);
+  const initializedDefaultsRef = useRef(false);
 
   const [loading, setLoading] = useState(true);
   const [skills, setSkills] = useState<AdminSkillDto[]>([]);
@@ -83,14 +87,16 @@ export function AdminResourcesTab({
   );
 
   useEffect(() => {
-    if (!token) return;
+    const currentToken = tokenRef.current;
+    if (!currentToken) return;
     let active = true;
-    fetchAdminCurriculum(token)
+    fetchAdminCurriculum(currentToken)
       .then((list) => {
         if (!active) return;
         setSkills(list);
         const first = list.flatMap((s) => s.topics)[0];
-        if (first) {
+        if (first && !initializedDefaultsRef.current) {
+          initializedDefaultsRef.current = true;
           setNoteTopicId((prev) => prev || first.id);
           setNoteLevel(first.level);
           setVideoTopicId((prev) => prev || first.id);
@@ -108,15 +114,16 @@ export function AdminResourcesTab({
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [hasToken]);
 
   useEffect(() => {
-    if (!token) return;
+    const currentToken = tokenRef.current;
+    if (!currentToken) return;
     let active = true;
     setLoading(true);
     setErrorMessage(null);
 
-    fetchAdminResources(token, {
+    fetchAdminResources(currentToken, {
       ...(filterTopicId ? { topicId: filterTopicId } : {}),
       ...(filterLevel ? { level: filterLevel } : {}),
       ...(filterType ? { type: filterType } : {}),
@@ -138,17 +145,18 @@ export function AdminResourcesTab({
     return () => {
       active = false;
     };
-  }, [token, filterTopicId, filterLevel, filterType, refreshSignal, localReload]);
+  }, [hasToken, filterTopicId, filterLevel, filterType, refreshSignal, localReload]);
 
   async function handleToggleFlag(
     resource: AdminResourceDto,
     field: "pinned" | "hidden"
   ) {
-    if (!token || busyId) return;
+    const currentToken = tokenRef.current;
+    if (!currentToken || busyId) return;
     setBusyId(resource.id);
     setErrorMessage(null);
     try {
-      await updateAdminResource(token, resource.id, {
+      await updateAdminResource(currentToken, resource.id, {
         [field]: !resource[field],
       });
       setLocalReload((n) => n + 1);
@@ -162,7 +170,8 @@ export function AdminResourcesTab({
   }
 
   async function handleSaveNoteEdit(resourceId: string) {
-    if (!token || busyId) return;
+    const currentToken = tokenRef.current;
+    if (!currentToken || busyId) return;
     const title = editTitle.trim();
     const content = editContent.trim();
     if (!title || !content) {
@@ -173,7 +182,7 @@ export function AdminResourcesTab({
     setBusyId(resourceId);
     setErrorMessage(null);
     try {
-      await updateAdminResource(token, resourceId, { title, content });
+      await updateAdminResource(currentToken, resourceId, { title, content });
       setEditingId(null);
       setLocalReload((n) => n + 1);
     } catch (err) {
@@ -187,7 +196,8 @@ export function AdminResourcesTab({
 
   async function handleCreateNote(e: React.FormEvent) {
     e.preventDefault();
-    if (!token || !noteTopicId || creatingNote) return;
+    const currentToken = tokenRef.current;
+    if (!currentToken || !noteTopicId || creatingNote) return;
     const title = noteTitle.trim();
     const content = noteContent.trim();
     if (!title || !content) {
@@ -198,7 +208,7 @@ export function AdminResourcesTab({
     setCreatingNote(true);
     setErrorMessage(null);
     try {
-      await createManualNote(token, {
+      await createManualNote(currentToken, {
         topicId: noteTopicId,
         level: noteLevel,
         title,
@@ -220,13 +230,14 @@ export function AdminResourcesTab({
 
   async function handleRefreshVideos(e: React.FormEvent) {
     e.preventDefault();
-    if (!token || !videoTopicId || refreshingVideos) return;
+    const currentToken = tokenRef.current;
+    if (!currentToken || !videoTopicId || refreshingVideos) return;
 
     setRefreshingVideos(true);
     setVideoResult(null);
     setErrorMessage(null);
     try {
-      const res = await refreshTopicVideos(token, {
+      const res = await refreshTopicVideos(currentToken, {
         topicId: videoTopicId,
         ...(videoLevel ? { level: videoLevel } : {}),
         force: videoForce,

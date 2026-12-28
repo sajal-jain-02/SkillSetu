@@ -24,12 +24,17 @@ export function GapsPage() {
   const tokenRef = useRef(token);
   tokenRef.current = token;
 
-  const initialTab = (searchParams.get("status") as FilterTab | null) ?? "ALL";
+  const rawStatus = searchParams.get("status");
+  const statusParam: FilterTab = FILTER_TABS.some((t) => t.key === rawStatus)
+    ? (rawStatus as FilterTab)
+    : "ALL";
   const initialGapId = searchParams.get("gapId");
 
-  const [filter, setFilter] = useState<FilterTab>(
-    FILTER_TABS.some((t) => t.key === initialTab) ? initialTab : "ALL"
-  );
+  const [filter, setFilter] = useState<FilterTab>(statusParam);
+
+  useEffect(() => {
+    setFilter((prev) => (prev === statusParam ? prev : statusParam));
+  }, [statusParam]);
   const [gaps, setGaps] = useState<GapListItemDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

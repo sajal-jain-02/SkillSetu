@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, RotateCcw, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -25,6 +25,10 @@ export function AssessmentResultPage() {
   const location = useLocation();
   const { session } = useAuth();
   const token = session?.access_token;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const hasToken = Boolean(token);
+  const scrollTimeoutRef = useRef<number | null>(null);
 
   const initialState = (location.state as ResultLocationState | null)?.result;
 
@@ -33,6 +37,7 @@ export function AssessmentResultPage() {
     initialState ?? null
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [gapsError, setGapsError] = useState<string | null>(null);
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
   const [flaggedGapItems, setFlaggedGapItems] = useState<GapListItemDto[]>([]);
   const [openQuestionIds, setOpenQuestionIds] = useState<string[]>(() =>
@@ -44,15 +49,16 @@ export function AssessmentResultPage() {
   );
 
   useEffect(() => {
-    if (!token || !id) return;
+    const activeToken = tokenRef.current;
+    if (!activeToken || !id) return;
     if (result && result.id === id) return;
 
     let active = true;
-    async function load() {
+    async function load(accessToken: string, assessmentId: string) {
       setLoading(true);
       setErrorMessage(null);
       try {
-        const fetched = await fetchAssessmentResult(token!, id!);
+        const fetched = await fetchAssessmentResult(accessToken, assessmentId);
         if (!active) return;
         setResult(fetched);
         setOpenQuestionIds(
@@ -70,41 +76,69 @@ export function AssessmentResultPage() {
       }
     }
 
-    void load();
+    void load(activeToken, id);
     return () => {
       active = false;
     };
-  }, [token, id, result]);
+  }, [hasToken, id, result]);
 
   useEffect(() => {
-    if (!token || !result || result.type !== "FULL" || result.flaggedGaps.length === 0) {
+    const activeToken = tokenRef.current;
+    if (
+      !activeToken ||
+      !result ||
+      result.type !== "FULL" ||
+      result.flaggedGaps.length === 0
+    ) {
       setFlaggedGapItems([]);
+      setGapsError(null);
       return;
     }
 
     let active = true;
+    setGapsError(null);
     const flaggedIds = new Set(result.flaggedGaps.map((g) => g.id));
 
-    fetchGaps(token)
+    fetchGaps(activeToken)
       .then((allGaps) => {
         if (!active) return;
         setFlaggedGapItems(allGaps.filter((g) => flaggedIds.has(g.id)));
       })
-      .catch(() => {
-        if (active) setFlaggedGapItems([]);
+      .catch((err) => {
+        if (active) {
+          setFlaggedGapItems([]);
+          setGapsError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load gap remediation details."
+          );
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [token, result]);
+  }, [hasToken, result]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimeoutRef.current !== null) {
+        window.clearTimeout(scrollTimeoutRef.current);
+        scrollTimeoutRef.current = null;
+      }
+    };
+  }, []);
 
   function handleSelectQuestion(questionId: string) {
     setActiveQuestionId(questionId);
     setOpenQuestionIds((prev) =>
       prev.includes(questionId) ? prev : [...prev, questionId]
     );
-    window.setTimeout(() => {
+    if (scrollTimeoutRef.current !== null) {
+      window.clearTimeout(scrollTimeoutRef.current);
+    }
+    scrollTimeoutRef.current = window.setTimeout(() => {
+      scrollTimeoutRef.current = null;
       document
         .getElementById(`question-review-${questionId}`)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -241,29 +275,40 @@ export function AssessmentResultPage() {
       )}
 
       {/* Screen 5 Bottom Container: Flagged Gap Remediation (FULL assessments only) */}
-      {result.type === "FULL" && flaggedGapItems.length > 0 && (
-        <section className="space-y-4 pt-2 border-t border-border">
-          <div className="space-y-1">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              Competency Gap Resolution
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Topics missed in this diagnostic are isolated below. Review notes
-              and confirm study to unlock each 5-question mini-retest.
-            </p>
-          </div>
+      {result.type === "FULL" &&
+        (gapsError || flaggedGapItems.length > 0) && (
+          <section className="space-y-4 pt-2 border-t border-border">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                Competency Gap Resolution
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Topics missed in this diagnostic are isolated below. Review
+                notes and confirm study to unlock each 5-question mini-retest.
+              </p>
+            </div>
 
-          <GapRemediationWorkspace
-            gaps={flaggedGapItems}
-            mode="embedded"
-            onGapUpdated={(updated) =>
-              setFlaggedGapItems((prev) =>
-                prev.map((item) => (item.id === updated.id ? updated : item))
-              )
-            }
-          />
-        </section>
-      )}
+            {gapsError ? (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-400">
+                {gapsError} You can still review these topics in{" "}
+                <Link to="/gaps" className="underline font-medium">
+                  Competency Gaps
+                </Link>
+                .
+              </div>
+            ) : (
+              <GapRemediationWorkspace
+                gaps={flaggedGapItems}
+                mode="embedded"
+                onGapUpdated={(updated) =>
+                  setFlaggedGapItems((prev) =>
+                    prev.map((item) => (item.id === updated.id ? updated : item))
+                  )
+                }
+              />
+            )}
+          </section>
+        )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -242,6 +242,12 @@ interface GapRemediationPaneProps {
 
 const gapResourcesCache = new Map<string, GapResourceDto[]>();
 
+if (typeof window !== "undefined") {
+  window.addEventListener("skillsetu:signout", () => {
+    gapResourcesCache.clear();
+  });
+}
+
 export function GapRemediationPane({
   gap,
   onGapUpdated,
@@ -249,6 +255,9 @@ export function GapRemediationPane({
   const { session } = useAuth();
   const navigate = useNavigate();
   const token = session?.access_token;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const hasToken = Boolean(token);
 
   const [resources, setResources] = useState<GapResourceDto[]>(
     () => gapResourcesCache.get(gap.id) ?? []
@@ -256,13 +265,17 @@ export function GapRemediationPane({
   const [loadingNotes, setLoadingNotes] = useState(
     () => !gapResourcesCache.has(gap.id)
   );
-  const [markingStudy, setMarkingStudy] = useState(false);
+  const [markingGapId, setMarkingGapId] = useState<string | null>(null);
   const [startingRetest, setStartingRetest] = useState(false);
   const [conflictActiveId, setConflictActiveId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!token) return;
+    setErrorMessage(null);
+    setConflictActiveId(null);
+
+    const currentToken = tokenRef.current;
+    if (!currentToken) return;
     let active = true;
 
     const cached = gapResourcesCache.get(gap.id);
@@ -272,13 +285,11 @@ export function GapRemediationPane({
       return;
     }
 
-    async function loadNotes() {
+    async function loadNotes(accessToken: string, gapId: string) {
       setLoadingNotes(true);
-      setErrorMessage(null);
-      setConflictActiveId(null);
       try {
-        const items = await fetchGapResources(token!, gap.id);
-        gapResourcesCache.set(gap.id, items);
+        const items = await fetchGapResources(accessToken, gapId);
+        gapResourcesCache.set(gapId, items);
         if (active) setResources(items);
       } catch (err) {
         if (active) {
@@ -291,26 +302,38 @@ export function GapRemediationPane({
       }
     }
 
-    void loadNotes();
+    void loadNotes(currentToken, gap.id);
     return () => {
       active = false;
     };
-  }, [token, gap.id]);
+  }, [hasToken, gap.id]);
 
   async function handleToggleStudied(nextChecked: boolean) {
-    if (!token || markingStudy || gap.status === "CLEARED") return;
-    const previousGap = gap;
+    const currentToken = tokenRef.current;
+    const targetGap = gap;
+    if (
+      !currentToken ||
+      markingGapId === targetGap.id ||
+      targetGap.status === "CLEARED"
+    ) {
+      return;
+    }
+    const previousGap = targetGap;
     const optimisticGap: GapListItemDto = {
-      ...gap,
+      ...targetGap,
       status: nextChecked ? "LEARNING" : "SUSPECTED",
       studiedAt: nextChecked ? new Date().toISOString() : null,
     };
 
     onGapUpdated(optimisticGap);
-    setMarkingStudy(true);
+    setMarkingGapId(targetGap.id);
     setErrorMessage(null);
     try {
-      const updated = await markGapStudied(token, gap.id, nextChecked);
+      const updated = await markGapStudied(
+        currentToken,
+        targetGap.id,
+        nextChecked
+      );
       onGapUpdated(updated);
     } catch (err) {
       onGapUpdated(previousGap);
@@ -318,17 +341,18 @@ export function GapRemediationPane({
         err instanceof Error ? err.message : "Failed to update study status."
       );
     } finally {
-      setMarkingStudy(false);
+      setMarkingGapId((curr) => (curr === targetGap.id ? null : curr));
     }
   }
 
   async function handleStartMiniRetest() {
-    if (!token || startingRetest || gap.status !== "LEARNING") return;
+    const currentToken = tokenRef.current;
+    if (!currentToken || startingRetest || gap.status !== "LEARNING") return;
     setStartingRetest(true);
     setErrorMessage(null);
     setConflictActiveId(null);
     try {
-      const assessment = await startMiniRetest(token, gap.id);
+      const assessment = await startMiniRetest(currentToken, gap.id);
       navigate(`/assessments/${assessment.id}`);
     } catch (err) {
       if (
@@ -352,6 +376,7 @@ export function GapRemediationPane({
     }
   }
 
+  const isMarkingThisGap = markingGapId === gap.id;
   const isStudied = gap.status === "LEARNING" || gap.status === "CLEARED";
   const canStartMiniRetest = gap.status === "LEARNING" && !startingRetest;
   const noteResources = resources.filter((r) => r.type === "NOTES");
@@ -389,7 +414,7 @@ export function GapRemediationPane({
       <label className="flex items-start gap-3 cursor-pointer select-none">
         <Checkbox
           checked={isStudied}
-          disabled={gap.status === "CLEARED" || markingStudy}
+          disabled={gap.status === "CLEARED" || isMarkingThisGap}
           onCheckedChange={(checked) =>
             void handleToggleStudied(checked === true)
           }

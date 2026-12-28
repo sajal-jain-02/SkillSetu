@@ -10,10 +10,18 @@ function escapeHtml(raw: string): string {
 }
 
 function formatInline(raw: string): string {
-  let text = escapeHtml(raw);
-  text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
+  const codeSpans: string[] = [];
+  let text = escapeHtml(raw.replace(/\u0000/g, ""));
+  text = text.replace(/`([^`]+)`/g, (_match, code: string) => {
+    const token = `\u0000CODE:${codeSpans.length}\u0000`;
+    codeSpans.push(`<code>${code}</code>`);
+    return token;
+  });
   text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  text = text.replace(/\u0000CODE:(\d+)\u0000/g, (_match, idx: string) => {
+    return codeSpans[Number(idx)] ?? "";
+  });
   return text;
 }
 

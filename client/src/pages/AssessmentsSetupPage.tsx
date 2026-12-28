@@ -41,11 +41,15 @@ interface AssessmentsLocationState {
 }
 
 export function AssessmentsSetupPage() {
-  const { session } = useAuth();
+  const { session, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const token = session?.access_token;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
   const prefillAppliedRef = useRef(false);
+  const loadedKeyRef = useRef<string | null>(null);
+  const loadKey = token ? `${user?.id ?? ""}` : null;
 
   const [loading, setLoading] = useState(true);
   const [skills, setSkills] = useState<SkillCatalogItemDto[]>([]);
@@ -62,18 +66,28 @@ export function AssessmentsSetupPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!token) return;
-    let active = true;
+    const activeToken = tokenRef.current;
+    if (!activeToken || loadKey === null) {
+      loadedKeyRef.current = null;
+      return;
+    }
+    if (loadedKeyRef.current === loadKey) return;
 
-    async function load() {
-      setLoading(true);
+    let active = true;
+    const isInitialLoad = loadedKeyRef.current === null;
+
+    async function load(accessToken: string, currentLoadKey: string) {
+      if (isInitialLoad) {
+        setLoading(true);
+      }
       setErrorMessage(null);
       try {
         const [catalog, activeAttempt] = await Promise.all([
-          fetchSkillsCatalog(token!),
-          fetchActiveAssessment(token!),
+          fetchSkillsCatalog(accessToken),
+          fetchActiveAssessment(accessToken),
         ]);
         if (!active) return;
+        loadedKeyRef.current = currentLoadKey;
         setSkills(catalog);
         setActiveAssessment(activeAttempt);
 
@@ -121,11 +135,11 @@ export function AssessmentsSetupPage() {
       }
     }
 
-    void load();
+    void load(activeToken, loadKey);
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [loadKey]);
 
   function handleModeChange(nextMode: AssessmentMode) {
     setMode(nextMode);
@@ -176,11 +190,12 @@ export function AssessmentsSetupPage() {
   }
 
   async function handleAbandon(assessmentId: string) {
-    if (!token) return;
+    const activeToken = tokenRef.current;
+    if (!activeToken) return;
     setAbandoning(true);
     setErrorMessage(null);
     try {
-      await abandonAssessment(token, assessmentId);
+      await abandonAssessment(activeToken, assessmentId);
       setActiveAssessment(null);
     } catch (err) {
       setErrorMessage(
@@ -194,11 +209,12 @@ export function AssessmentsSetupPage() {
   }
 
   async function handleStart() {
-    if (!token || selectedSkills.length === 0) return;
+    const activeToken = tokenRef.current;
+    if (!activeToken || selectedSkills.length === 0) return;
     setStarting(true);
     setErrorMessage(null);
     try {
-      const created = await startAssessment(token, {
+      const created = await startAssessment(activeToken, {
         mode,
         skills: selectedSkills.map((entry) => ({
           skillId: entry.skill.id,
@@ -208,7 +224,7 @@ export function AssessmentsSetupPage() {
       navigate(`/assessments/${created.id}`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        const activeAttempt = await fetchActiveAssessment(token).catch(
+        const activeAttempt = await fetchActiveAssessment(activeToken).catch(
           () => null
         );
         setActiveAssessment(activeAttempt);

@@ -67,6 +67,12 @@ function removeStoredKey(key: string): void {
   }
 }
 
+function dispatchSignOutEvent(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("skillsetu:signout"));
+  }
+}
+
 function clearResumeAuditStorage(): void {
   try {
     const keysToRemove: string[] = [];
@@ -208,6 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     expiringRef.current = true;
     clearSessionActivity();
     clearResumeAuditStorage();
+    dispatchSignOutEvent();
     lastTokenRef.current = null;
     inFlightProfileRef.current = null;
     setSession(null);
@@ -240,8 +247,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             recordPageVisible();
           }
         }
-        setSession(data.session);
         await hydrateProfile(data.session);
+        if (cancelled || expiringRef.current) return;
+        setSession(data.session);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -271,10 +279,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         recordPageVisible();
       } else if (!nextSession) {
         clearSessionActivity();
+        dispatchSignOutEvent();
       }
-      setSession(nextSession);
       void hydrateProfile(nextSession).finally(() => {
         if (!cancelled) {
+          if (!(nextSession && expiringRef.current)) {
+            setSession(nextSession);
+          }
           setLoading(false);
         }
       });
@@ -382,8 +393,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(error.message);
     }
     recordPageVisible();
-    setSession(data.session);
-    await hydrateProfile(data.session, true);
+    await hydrateProfile(data.session);
+    if (!expiringRef.current) {
+      setSession(data.session);
+    }
   }, [hydrateProfile]);
 
   const signUp = useCallback(
@@ -402,8 +415,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (data.session) {
         recordPageVisible();
-        setSession(data.session);
-        await hydrateProfile(data.session, true);
+        await hydrateProfile(data.session);
+        if (!expiringRef.current) {
+          setSession(data.session);
+        }
         return { needsEmailConfirmation: false };
       }
       clearSessionActivity();
@@ -415,6 +430,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     clearSessionActivity();
     clearResumeAuditStorage();
+    dispatchSignOutEvent();
     inFlightProfileRef.current = null;
     await supabase.auth.signOut();
     lastTokenRef.current = null;

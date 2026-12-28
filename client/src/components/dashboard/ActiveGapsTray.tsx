@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import { SKILL_LEVEL_LABELS } from "@/lib/assessment.api";
@@ -17,6 +17,12 @@ export function ActiveGapsTray({ gaps }: ActiveGapsTrayProps) {
     const names = Array.from(new Set(gaps.map((g) => g.skillName)));
     return names.slice(0, 4);
   }, [gaps]);
+
+  useEffect(() => {
+    if (selectedSkill !== "ALL" && !skillTabs.includes(selectedSkill)) {
+      setSelectedSkill("ALL");
+    }
+  }, [selectedSkill, skillTabs]);
 
   const filteredGaps = useMemo(() => {
     if (selectedSkill === "ALL") return gaps;
@@ -105,18 +111,21 @@ export function ActiveGapsTray({ gaps }: ActiveGapsTrayProps) {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <Link
-                    to={gapUrl}
-                    className="rounded-md border border-[#1D1D24] bg-[#0C0C0F] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500"
-                  >
-                    Study
-                  </Link>
-                  <Link
-                    to={gapUrl}
-                    className="rounded-md bg-[#FACC15] px-2.5 py-1.5 text-xs font-semibold text-black transition-opacity hover:opacity-90"
-                  >
-                    Mini-Retest
-                  </Link>
+                  {gap.status === "LEARNING" ? (
+                    <Link
+                      to={gapUrl}
+                      className="rounded-md bg-[#FACC15] px-2.5 py-1.5 text-xs font-semibold text-black transition-opacity hover:opacity-90"
+                    >
+                      Mini-Retest
+                    </Link>
+                  ) : (
+                    <Link
+                      to={gapUrl}
+                      className="rounded-md border border-[#1D1D24] bg-[#0C0C0F] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500"
+                    >
+                      Study
+                    </Link>
+                  )}
                 </div>
               </div>
             );

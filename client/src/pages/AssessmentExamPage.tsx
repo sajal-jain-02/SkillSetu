@@ -45,6 +45,8 @@ export function AssessmentExamPage() {
   const [abandoning, setAbandoning] = useState(false);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [hydrateError, setHydrateError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const [reportTarget, setReportTarget] = useState<{
     questionId: string;
     text: string;
@@ -59,6 +61,7 @@ export function AssessmentExamPage() {
   const pendingSaveRef = useRef<Promise<unknown> | null>(null);
   const failedSavesRef = useRef<Map<string, number>>(new Map());
   const latestChoiceRef = useRef<Map<string, number>>(new Map());
+  const errorSourceRef = useRef<"draft" | "submit" | "abandon" | null>(null);
   const abandonedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
 
@@ -75,11 +78,13 @@ export function AssessmentExamPage() {
     abandonedRef.current = false;
     failedSavesRef.current.clear();
     latestChoiceRef.current.clear();
+    errorSourceRef.current = null;
     setConfirmAbandon(false);
 
     async function hydrate(accessToken: string, assessmentId: string) {
       setLoading(true);
       setErrorMessage(null);
+      setHydrateError(null);
       setOtherActiveId(null);
 
       try {
@@ -136,9 +141,10 @@ export function AssessmentExamPage() {
       } catch (err) {
         if (!active) return;
         completed = true;
-        setErrorMessage(
-          err instanceof Error ? err.message : "Failed to load assessment."
-        );
+        const message =
+          err instanceof Error ? err.message : "Failed to load assessment.";
+        setHydrateError(message);
+        setErrorMessage(message);
       } finally {
         if (active) setLoading(false);
       }
@@ -151,7 +157,7 @@ export function AssessmentExamPage() {
         hydratedKeyRef.current = null;
       }
     };
-  }, [hydrationKey, id, navigate]);
+  }, [hydrationKey, id, navigate, retryTick]);
 
   useEffect(() => {
     if (assessment?.status !== "IN_PROGRESS" || submitting || abandoning) {
@@ -239,20 +245,37 @@ export function AssessmentExamPage() {
     );
   }
 
+  function handleRetryHydrate() {
+    hydratedKeyRef.current = null;
+    setHydrateError(null);
+    setErrorMessage(null);
+    setRetryTick((n) => n + 1);
+  }
+
   if (!assessment || assessment.questions.length === 0) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
         <div className="max-w-xl w-full rounded-2xl border border-border bg-card/80 p-6 space-y-4">
           <h1 className="text-lg font-semibold text-foreground">
-            Assessment Not Available
+            {hydrateError
+              ? "Unable to Load Assessment"
+              : "Assessment Not Available"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {errorMessage ??
+            {hydrateError ??
+              errorMessage ??
               "This assessment could not be found or was abandoned."}
           </p>
-          <Button asChild variant="outline">
-            <Link to="/assessments">Back to Assessments</Link>
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            {hydrateError && (
+              <Button type="button" onClick={handleRetryHydrate}>
+                Retry
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link to="/assessments">Back to Assessments</Link>
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -275,7 +298,10 @@ export function AssessmentExamPage() {
     const qId = currentQuestion.questionId;
     const assessmentId = assessment.id;
 
-    setErrorMessage(null);
+    if (errorSourceRef.current === "draft") {
+      errorSourceRef.current = null;
+      setErrorMessage(null);
+    }
     setAnswers((prev) => ({ ...prev, [qId]: optionIndex }));
     latestChoiceRef.current.set(qId, optionIndex);
     failedSavesRef.current.delete(qId);
@@ -290,12 +316,17 @@ export function AssessmentExamPage() {
         if (latestChoiceRef.current.get(qId) === optionIndex) {
           failedSavesRef.current.delete(qId);
         }
+        if (errorSourceRef.current === "draft") {
+          errorSourceRef.current = null;
+          setErrorMessage(null);
+        }
       })
       .catch((err) => {
         if (abandonedRef.current) return;
         if (latestChoiceRef.current.get(qId) === optionIndex) {
           failedSavesRef.current.set(qId, optionIndex);
         }
+        errorSourceRef.current = "draft";
         setErrorMessage(
           err instanceof Error ? err.message : "Failed to save answer draft."
         );
@@ -314,6 +345,7 @@ export function AssessmentExamPage() {
       timerRef.current = null;
     }
     setAbandoning(true);
+    errorSourceRef.current = null;
     setErrorMessage(null);
 
     try {
@@ -326,6 +358,7 @@ export function AssessmentExamPage() {
       navigate("/assessments", { replace: true });
     } catch (err) {
       abandonedRef.current = false;
+      errorSourceRef.current = "abandon";
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to abandon assessment."
       );
@@ -338,6 +371,7 @@ export function AssessmentExamPage() {
     const activeToken = tokenRef.current;
     if (!activeToken || !assessment || submitting || abandoning) return;
     setSubmitting(true);
+    errorSourceRef.current = null;
     setErrorMessage(null);
 
     try {
@@ -365,6 +399,7 @@ export function AssessmentExamPage() {
         state: { result },
       });
     } catch (err) {
+      errorSourceRef.current = "submit";
       setErrorMessage(
         err instanceof Error
           ? err.message
