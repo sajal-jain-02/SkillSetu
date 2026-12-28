@@ -6,13 +6,28 @@ import {
   type RemediationStore,
 } from "./remediation.types";
 
+function sortNotesPinnedFirst(items: GapResourceDto[]): GapResourceDto[] {
+  return [...items].sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) {
+      return a.pinned ? -1 : 1;
+    }
+    const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) {
+      return bTime - aTime;
+    }
+    return 0;
+  });
+}
+
 /**
  * Loads study notes (`type = NOTES`) and cached YouTube videos (`type = VIDEO`)
  * for a user-owned gap's `(topicId, level)`:
- * 1. Returns cached AI notes (`source = "AI"`) + cached `VIDEO` rows immediately if present.
+ * 1. Returns cached `MANUAL` and `AI` notes (pinned first) + cached `VIDEO` rows immediately if AI notes are present.
  * 2. Otherwise generates AI notes + common issues + focus suggestions once via Gemini
- *    (using recent missed question context) and caches them in PostgreSQL.
- * 3. Falls back cleanly to cached `SEED` notes + cached `VIDEO` rows when offline or unconfigured.
+ *    (using recent missed question context), caches them in PostgreSQL, and keeps any
+ *    existing `MANUAL` notes alongside them (pinned first).
+ * 3. Falls back cleanly to cached notes + cached `VIDEO` rows when offline or unconfigured.
  * Zero live YouTube API calls are ever made here.
  */
 export async function getGapResources(
@@ -62,10 +77,11 @@ export async function getGapResources(
 
   const notes = cached.filter((r) => r.type === "NOTES");
   const videos = cached.filter((r) => r.type === "VIDEO");
-
+  const manualNotes = notes.filter((r) => r.source === "MANUAL");
   const cachedAi = notes.filter((r) => r.source === "AI");
+
   if (cachedAi.length > 0) {
-    return [...cachedAi, ...videos];
+    return [...sortNotesPinnedFirst([...manualNotes, ...cachedAi]), ...videos];
   }
 
   let missedQuestionTexts: string[] = [];
@@ -98,6 +114,8 @@ export async function getGapResources(
     }
   );
 
-  const selectedNotes = generated ? [generated] : notes;
+  const selectedNotes = generated
+    ? sortNotesPinnedFirst([...manualNotes, generated])
+    : sortNotesPinnedFirst(notes);
   return [...selectedNotes, ...videos];
 }

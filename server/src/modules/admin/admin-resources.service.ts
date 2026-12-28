@@ -4,6 +4,7 @@ import {
 } from "../remediation/youtube-warmup.service";
 import {
   AdminNotFoundError,
+  AdminValidationError,
   type AdminResourceRow,
   type AdminResourcesStore,
   type CreateManualNoteInput,
@@ -82,16 +83,22 @@ export async function createManualNote(
 ): Promise<AdminResourceRow> {
   const topic = await store.topic.findUnique({
     where: { id: input.topicId },
-    select: { id: true },
+    select: { id: true, level: true },
   });
   if (!topic) {
     throw new AdminNotFoundError("Topic not found.");
   }
 
+  if (input.level !== topic.level) {
+    throw new AdminValidationError(
+      `Level mismatch: topic belongs to ${topic.level}, got ${input.level}.`
+    );
+  }
+
   return store.resource.create({
     data: {
       topicId: input.topicId,
-      level: input.level,
+      level: topic.level,
       type: "NOTES",
       source: "MANUAL",
       title: input.title.trim(),
@@ -109,17 +116,23 @@ export async function refreshTopicVideos(
 ): Promise<YouTubeWarmupResult> {
   const topic = await store.topic.findUnique({
     where: { id: input.topicId },
-    select: { id: true },
+    select: { id: true, level: true },
   });
   if (!topic) {
     throw new AdminNotFoundError("Topic not found.");
+  }
+
+  if (input.level !== undefined && input.level !== topic.level) {
+    throw new AdminValidationError(
+      `Level mismatch: topic belongs to ${topic.level}, got ${input.level}.`
+    );
   }
 
   return warmupYouTubeVideos(store, {
     apiKey: options.apiKey ?? process.env.YOUTUBE_API_KEY,
     fetchFn: options.fetchFn,
     topicId: input.topicId,
-    level: input.level,
+    level: topic.level,
     force: input.force,
   });
 }

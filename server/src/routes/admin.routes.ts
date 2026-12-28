@@ -127,12 +127,19 @@ adminRouter.post(
         return;
       }
 
+      if (parsed.data.level !== undefined && parsed.data.level !== topic.level) {
+        res.status(400).json({
+          error: `Level mismatch: topic belongs to ${topic.level}, got ${parsed.data.level}.`,
+        });
+        return;
+      }
+
       const summary = await runQuestionGenerationPipeline({
         store: prisma,
         topicId: topic.id,
         topicName: topic.name,
         skillName: topic.skill.name,
-        level: parsed.data.level ?? topic.level,
+        level: topic.level,
         count: parsed.data.count,
       });
 
