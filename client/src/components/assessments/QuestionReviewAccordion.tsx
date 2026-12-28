@@ -70,7 +70,7 @@ export function QuestionReviewAccordion({
             key={q.questionId}
             value={q.questionId}
             id={`question-review-${q.questionId}`}
-            className="scroll-mt-20"
+            className="scroll-mt-28"
           >
             <AccordionTrigger className="gap-3">
               <div className="flex items-center gap-3 min-w-0">

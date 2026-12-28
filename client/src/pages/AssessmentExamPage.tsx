@@ -31,7 +31,7 @@ import { ReportQuestionModal } from "@/components/assessments/ReportQuestionModa
 
 export function AssessmentExamPage() {
   const { id } = useParams<{ id: string }>();
-  const { session } = useAuth();
+  const { session, user } = useAuth();
   const navigate = useNavigate();
   const token = session?.access_token;
 
@@ -43,6 +43,7 @@ export function AssessmentExamPage() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [abandoning, setAbandoning] = useState(false);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<{
     questionId: string;
@@ -52,23 +53,40 @@ export function AssessmentExamPage() {
     Record<string, boolean>
   >({});
 
+  const tokenRef = useRef<string | undefined>(token);
+  tokenRef.current = token;
+  const hydratedKeyRef = useRef<string | null>(null);
   const pendingSaveRef = useRef<Promise<unknown> | null>(null);
+  const failedSavesRef = useRef<Map<string, number>>(new Map());
+  const latestChoiceRef = useRef<Map<string, number>>(new Map());
+  const abandonedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (!token || !id) return;
-    let active = true;
+  const hydrationKey = token && id ? `${user?.id ?? ""}:${id}` : null;
 
-    async function hydrate() {
+  useEffect(() => {
+    const activeToken = tokenRef.current;
+    if (!activeToken || !id || !hydrationKey) return;
+    if (hydratedKeyRef.current === hydrationKey) return;
+
+    let active = true;
+    let completed = false;
+    hydratedKeyRef.current = hydrationKey;
+    abandonedRef.current = false;
+    failedSavesRef.current.clear();
+    latestChoiceRef.current.clear();
+    setConfirmAbandon(false);
+
+    async function hydrate(accessToken: string, assessmentId: string) {
       setLoading(true);
       setErrorMessage(null);
       setOtherActiveId(null);
 
       try {
-        const activeAttempt = await fetchActiveAssessment(token!);
+        const activeAttempt = await fetchActiveAssessment(accessToken);
         if (!active) return;
 
-        if (activeAttempt && activeAttempt.id === id) {
+        if (activeAttempt && activeAttempt.id === assessmentId) {
           setAssessment(activeAttempt);
 
           const initialAnswers: Record<string, number | null> = {};
@@ -88,28 +106,36 @@ export function AssessmentExamPage() {
               Math.max(0, Math.floor((Date.now() - startedMs) / 1000))
             );
           }
+          completed = true;
           return;
         }
 
-        if (activeAttempt && activeAttempt.id !== id) {
+        if (activeAttempt && activeAttempt.id !== assessmentId) {
           setOtherActiveId(activeAttempt.id);
           setAssessment(null);
+          completed = true;
           return;
         }
 
         try {
-          const completedResult = await fetchAssessmentResult(token!, id!);
+          const completedResult = await fetchAssessmentResult(
+            accessToken,
+            assessmentId
+          );
           if (!active) return;
-          navigate(`/assessments/${id}/result`, {
+          completed = true;
+          navigate(`/assessments/${assessmentId}/result`, {
             replace: true,
             state: { result: completedResult },
           });
         } catch {
           if (!active) return;
           setAssessment(null);
+          completed = true;
         }
       } catch (err) {
         if (!active) return;
+        completed = true;
         setErrorMessage(
           err instanceof Error ? err.message : "Failed to load assessment."
         );
@@ -118,11 +144,30 @@ export function AssessmentExamPage() {
       }
     }
 
-    void hydrate();
+    void hydrate(activeToken, id);
     return () => {
       active = false;
+      if (!completed && hydratedKeyRef.current === hydrationKey) {
+        hydratedKeyRef.current = null;
+      }
     };
-  }, [token, id, navigate]);
+  }, [hydrationKey, id, navigate]);
+
+  useEffect(() => {
+    if (assessment?.status !== "IN_PROGRESS" || submitting || abandoning) {
+      return;
+    }
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [assessment?.status, submitting, abandoning]);
 
   useEffect(() => {
     if (timerRef.current !== null) {
@@ -225,17 +270,32 @@ export function AssessmentExamPage() {
   const isLastQuestion = safeIndex === totalQuestions - 1;
 
   function handleSelectOption(optionIndex: number) {
-    if (!token || !assessment || submitting || abandoning) return;
+    const currentToken = tokenRef.current;
+    if (!currentToken || !assessment || submitting || abandoning) return;
     const qId = currentQuestion.questionId;
+    const assessmentId = assessment.id;
 
     setErrorMessage(null);
     setAnswers((prev) => ({ ...prev, [qId]: optionIndex }));
+    latestChoiceRef.current.set(qId, optionIndex);
+    failedSavesRef.current.delete(qId);
 
     const previousSave = pendingSaveRef.current ?? Promise.resolve();
     const nextSave = previousSave
       .catch(() => undefined)
-      .then(() => saveDraftAnswer(token, assessment.id, qId, optionIndex))
+      .then(async () => {
+        const activeToken = tokenRef.current;
+        if (!activeToken || abandonedRef.current) return;
+        await saveDraftAnswer(activeToken, assessmentId, qId, optionIndex);
+        if (latestChoiceRef.current.get(qId) === optionIndex) {
+          failedSavesRef.current.delete(qId);
+        }
+      })
       .catch((err) => {
+        if (abandonedRef.current) return;
+        if (latestChoiceRef.current.get(qId) === optionIndex) {
+          failedSavesRef.current.set(qId, optionIndex);
+        }
         setErrorMessage(
           err instanceof Error ? err.message : "Failed to save answer draft."
         );
@@ -245,7 +305,9 @@ export function AssessmentExamPage() {
   }
 
   async function handleAbandon() {
-    if (!token || !assessment || abandoning || submitting) return;
+    const activeToken = tokenRef.current;
+    if (!activeToken || !assessment || abandoning || submitting) return;
+    abandonedRef.current = true;
     // Stop timer immediately
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
@@ -255,19 +317,26 @@ export function AssessmentExamPage() {
     setErrorMessage(null);
 
     try {
-      await abandonAssessment(token, assessment.id);
+      if (pendingSaveRef.current) {
+        await pendingSaveRef.current.catch(() => undefined);
+      }
+      const latestToken = tokenRef.current ?? activeToken;
+      await abandonAssessment(latestToken, assessment.id);
       setAssessment(null);
       navigate("/assessments", { replace: true });
     } catch (err) {
+      abandonedRef.current = false;
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to abandon assessment."
       );
       setAbandoning(false);
+      setConfirmAbandon(false);
     }
   }
 
   async function handleSubmit() {
-    if (!token || !assessment || submitting || abandoning) return;
+    const activeToken = tokenRef.current;
+    if (!activeToken || !assessment || submitting || abandoning) return;
     setSubmitting(true);
     setErrorMessage(null);
 
@@ -275,7 +344,18 @@ export function AssessmentExamPage() {
       if (pendingSaveRef.current) {
         await pendingSaveRef.current;
       }
-      const result = await submitAssessment(token, assessment.id);
+
+      const latestToken = tokenRef.current ?? activeToken;
+      if (failedSavesRef.current.size > 0) {
+        for (const [qId, choice] of Array.from(
+          failedSavesRef.current.entries()
+        )) {
+          await saveDraftAnswer(latestToken, assessment.id, qId, choice);
+          failedSavesRef.current.delete(qId);
+        }
+      }
+
+      const result = await submitAssessment(latestToken, assessment.id);
       if (timerRef.current !== null) {
         window.clearInterval(timerRef.current);
         timerRef.current = null;
@@ -286,7 +366,9 @@ export function AssessmentExamPage() {
       });
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Failed to submit assessment."
+        err instanceof Error
+          ? err.message
+          : "Failed to save or submit assessment."
       );
       setSubmitting(false);
     }
@@ -324,21 +406,47 @@ export function AssessmentExamPage() {
               {formatDurationSeconds(elapsedSeconds)}
             </span>
 
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={abandoning || submitting}
-              onClick={() => void handleAbandon()}
-              className="h-8 text-xs text-muted-foreground hover:text-rose-500 hover:border-rose-500/40"
-            >
-              {abandoning ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
+            {confirmAbandon ? (
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={abandoning || submitting}
+                  onClick={() => void handleAbandon()}
+                  className="h-8 text-xs"
+                >
+                  {abandoning ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <LogOut className="h-3.5 w-3.5" />
+                  )}
+                  Confirm Abandon
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={abandoning || submitting}
+                  onClick={() => setConfirmAbandon(false)}
+                  className="h-8 text-xs"
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={abandoning || submitting}
+                onClick={() => setConfirmAbandon(true)}
+                className="h-8 text-xs text-muted-foreground hover:text-rose-500 hover:border-rose-500/40"
+              >
                 <LogOut className="h-3.5 w-3.5" />
-              )}
-              Abandon
-            </Button>
+                Abandon
+              </Button>
+            )}
           </div>
         </header>
 

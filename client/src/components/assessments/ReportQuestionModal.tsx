@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Flag, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
@@ -51,8 +51,13 @@ export function ReportQuestionModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [alreadyReported, setAlreadyReported] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (!open && closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     if (open) {
       setReason("WRONG_ANSWER");
       setComment("");
@@ -61,6 +66,15 @@ export function ReportQuestionModal({
       setSubmitted(false);
     }
   }, [open, questionId]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const trimmedComment = comment.trim();
   const canSubmit =
@@ -95,7 +109,11 @@ export function ReportQuestionModal({
       });
       setSubmitted(true);
       onReported?.(questionId);
-      window.setTimeout(() => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
         onOpenChange(false);
       }, 700);
     } catch (err) {
