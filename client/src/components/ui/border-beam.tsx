@@ -3,12 +3,10 @@ import { cn } from "@/lib/utils";
 
 interface BorderBeamProps {
   className?: string;
-  size?: number;
   duration?: number;
   borderWidth?: number;
   colorFrom?: string;
   colorTo?: string;
-  radius?: number;
 }
 
 /**

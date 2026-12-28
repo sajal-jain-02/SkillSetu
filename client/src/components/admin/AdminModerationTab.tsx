@@ -218,9 +218,9 @@ export function AdminModerationTab({
 
         <form
           onSubmit={(e) => void handleGenerateBatch(e)}
-          className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
         >
-          <div className="sm:col-span-6 space-y-1">
+          <div className="sm:col-span-2 lg:col-span-5 space-y-1">
             <label
               htmlFor="ai-gen-topic"
               className="text-xs font-medium text-muted-foreground"
@@ -236,7 +236,7 @@ export function AdminModerationTab({
                 const found = allTopics.find((t) => t.id === nextId);
                 if (found) setGenLevel(found.level);
               }}
-              className="w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500"
+              className="w-full min-w-0 max-w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500"
             >
               {allTopics.map((topic) => (
                 <option key={topic.id} value={topic.id}>
@@ -246,7 +246,7 @@ export function AdminModerationTab({
             </select>
           </div>
 
-          <div className="sm:col-span-3 space-y-1">
+          <div className="lg:col-span-2 space-y-1">
             <label
               htmlFor="ai-gen-level"
               className="text-xs font-medium text-muted-foreground"
@@ -265,7 +265,7 @@ export function AdminModerationTab({
             </select>
           </div>
 
-          <div className="sm:col-span-1 space-y-1">
+          <div className="lg:col-span-2 space-y-1">
             <label
               htmlFor="ai-gen-count"
               className="text-xs font-medium text-muted-foreground"
@@ -283,7 +283,7 @@ export function AdminModerationTab({
             />
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 lg:col-span-3">
             <Button
               type="submit"
               size="sm"
@@ -453,6 +453,7 @@ export function AdminModerationTab({
                     <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 flex flex-col sm:flex-row gap-2 sm:items-center">
                       <input
                         type="text"
+                        aria-label="Admin note for retiring this question"
                         maxLength={500}
                         value={retireNote}
                         onChange={(e) => setRetireNote(e.target.value)}
@@ -534,6 +535,7 @@ export function AdminModerationTab({
                                 <div className="flex flex-col sm:flex-row gap-2 pt-1">
                                   <input
                                     type="text"
+                                    aria-label="Reason for rejecting learner report"
                                     maxLength={500}
                                     value={rejectNote}
                                     onChange={(e) =>

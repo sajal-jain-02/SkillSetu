@@ -110,7 +110,10 @@ export function AdminCurriculumTab({
     if (!token || creatingSkill) return;
     const name = newSkillName.trim();
     const category = newSkillCategory.trim();
-    if (!name || !category) return;
+    if (!name || !category) {
+      setErrorMessage("Skill name and category cannot be empty.");
+      return;
+    }
 
     const aliases = newSkillAliases
       .split(",")
@@ -144,7 +147,10 @@ export function AdminCurriculumTab({
     if (!token || !selectedSkill || savingSkill) return;
     const name = editSkillName.trim();
     const category = editSkillCategory.trim();
-    if (!name || !category) return;
+    if (!name || !category) {
+      setErrorMessage("Skill name and category cannot be empty.");
+      return;
+    }
 
     setSavingSkill(true);
     setErrorMessage(null);
@@ -164,7 +170,10 @@ export function AdminCurriculumTab({
     e.preventDefault();
     if (!token || !selectedSkill || aliasBusy) return;
     const trimmed = aliasInput.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setAliasError("Alias cannot be empty.");
+      return;
+    }
 
     setAliasBusy(true);
     setAliasError(null);
@@ -205,7 +214,10 @@ export function AdminCurriculumTab({
     e.preventDefault();
     if (!token || !selectedSkill || creatingTopic) return;
     const name = newTopicName.trim();
-    if (!name) return;
+    if (!name) {
+      setErrorMessage("Topic name cannot be empty.");
+      return;
+    }
 
     setCreatingTopic(true);
     setErrorMessage(null);
@@ -246,7 +258,10 @@ export function AdminCurriculumTab({
   async function handleSaveTopicEdit(topicId: string) {
     if (!token || savingTopicId) return;
     const name = editTopicName.trim();
-    if (!name) return;
+    if (!name) {
+      setErrorMessage("Topic name cannot be empty.");
+      return;
+    }
 
     setSavingTopicId(topicId);
     setErrorMessage(null);
@@ -333,6 +348,7 @@ export function AdminCurriculumTab({
             >
               <input
                 type="text"
+                aria-label="New skill name"
                 required
                 value={newSkillName}
                 onChange={(e) => setNewSkillName(e.target.value)}
@@ -341,6 +357,7 @@ export function AdminCurriculumTab({
               />
               <input
                 type="text"
+                aria-label="New skill category"
                 required
                 value={newSkillCategory}
                 onChange={(e) => setNewSkillCategory(e.target.value)}
@@ -349,6 +366,7 @@ export function AdminCurriculumTab({
               />
               <input
                 type="text"
+                aria-label="New skill aliases"
                 value={newSkillAliases}
                 onChange={(e) => setNewSkillAliases(e.target.value)}
                 placeholder="Aliases (comma-separated, optional)"
@@ -385,10 +403,14 @@ export function AdminCurriculumTab({
                   className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
                 >
                   <div className="sm:col-span-5 space-y-1">
-                    <label className="text-[11px] text-muted-foreground">
+                    <label
+                      htmlFor="edit-skill-name"
+                      className="text-[11px] text-muted-foreground"
+                    >
                       Name
                     </label>
                     <input
+                      id="edit-skill-name"
                       type="text"
                       required
                       value={editSkillName}
@@ -396,11 +418,15 @@ export function AdminCurriculumTab({
                       className="w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
                     />
                   </div>
-                  <div className="sm:col-span-5 space-y-1">
-                    <label className="text-[11px] text-muted-foreground">
+                  <div className="sm:col-span-4 space-y-1">
+                    <label
+                      htmlFor="edit-skill-category"
+                      className="text-[11px] text-muted-foreground"
+                    >
                       Category
                     </label>
                     <input
+                      id="edit-skill-category"
                       type="text"
                       required
                       value={editSkillCategory}
@@ -408,7 +434,7 @@ export function AdminCurriculumTab({
                       className="w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
                     />
                   </div>
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-3">
                     <Button
                       type="submit"
                       size="sm"
@@ -466,6 +492,7 @@ export function AdminCurriculumTab({
                 >
                   <input
                     type="text"
+                    aria-label="New skill alias"
                     value={aliasInput}
                     onChange={(e) => setAliasInput(e.target.value)}
                     placeholder="Add alias (e.g. k8s, reactjs)..."
@@ -474,7 +501,7 @@ export function AdminCurriculumTab({
                   <Button
                     type="submit"
                     size="sm"
-                    disabled={aliasBusy || !aliasInput.trim()}
+                    disabled={aliasBusy}
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Alias
@@ -497,28 +524,30 @@ export function AdminCurriculumTab({
 
                 <form
                   onSubmit={(e) => void handleCreateTopic(e)}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
+                  className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-2.5 items-center"
                 >
                   <input
                     type="text"
+                    aria-label="New topic name"
                     required
                     value={newTopicName}
                     onChange={(e) => setNewTopicName(e.target.value)}
                     placeholder="New topic name..."
-                    className="sm:col-span-5 rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
+                    className="xl:col-span-4 rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
                   />
                   <select
+                    aria-label="New topic level"
                     value={newTopicLevel}
                     onChange={(e) =>
                       setNewTopicLevel(e.target.value as SkillLevel)
                     }
-                    className="sm:col-span-3 rounded-lg border border-border bg-zinc-900/60 px-2.5 py-1.5 text-xs text-foreground"
+                    className="xl:col-span-3 rounded-lg border border-border bg-zinc-900/60 px-2.5 py-1.5 text-xs text-foreground"
                   >
                     <option value="BEGINNER">BEGINNER</option>
                     <option value="INTERMEDIATE">INTERMEDIATE</option>
                     <option value="ADVANCED">ADVANCED</option>
                   </select>
-                  <label className="sm:col-span-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <label className="xl:col-span-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input
                       type="checkbox"
                       checked={newTopicApproved}
@@ -531,7 +560,7 @@ export function AdminCurriculumTab({
                     type="submit"
                     size="sm"
                     disabled={creatingTopic}
-                    className="sm:col-span-2"
+                    className="xl:col-span-2 w-full"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add
@@ -552,11 +581,13 @@ export function AdminCurriculumTab({
                           <div className="flex-1 flex flex-wrap items-center gap-2">
                             <input
                               type="text"
+                              aria-label="Edit topic name"
                               value={editTopicName}
                               onChange={(e) => setEditTopicName(e.target.value)}
                               className="flex-1 min-w-[160px] rounded-md border border-border bg-zinc-900/60 px-2.5 py-1 text-xs text-foreground"
                             />
                             <select
+                              aria-label="Edit topic level"
                               value={editTopicLevel}
                               onChange={(e) =>
                                 setEditTopicLevel(e.target.value as SkillLevel)

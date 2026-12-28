@@ -8,8 +8,7 @@ interface MeteorsProps {
 }
 
 /**
- * Animated meteor shower adapted from Magic UI (`Meteors`),
- * using reddish-maroon trails on Cream Day Mode and warm yellowish-gold trails on Dark Night Mode.
+ * Animated meteor shower adapted from Magic UI (`Meteors`) for the dark workspace.
  */
 export function Meteors({
   number = 18,
@@ -46,12 +45,10 @@ export function Meteors({
           key={idx}
           style={style}
           className={cn(
-            "animate-meteor opacity-0 absolute h-1 w-1 rounded-full will-change-transform",
-            "bg-rose-900/90 shadow-[0_0_4px_1px_rgba(136,19,55,0.25)]",
-            "dark:h-[4.5px] dark:w-[4.5px] dark:bg-white/90 dark:shadow-[0_0_8px_1px_rgba(255,255,255,0.28)]",
+            "animate-meteor opacity-0 absolute h-[4.5px] w-[4.5px] rounded-full will-change-transform",
+            "bg-white/90 shadow-[0_0_8px_1px_rgba(255,255,255,0.28)]",
             "before:content-[''] before:absolute before:top-1/2 before:right-full before:-translate-y-1/2",
-            "before:h-[1.5px] before:w-[80px] before:bg-gradient-to-l before:from-rose-900/65 before:to-transparent",
-            "dark:before:h-[2px] dark:before:w-[95px] dark:before:from-white/75 dark:before:to-transparent"
+            "before:h-[2px] before:w-[95px] before:bg-gradient-to-l before:from-white/75 before:to-transparent"
           )}
         />
       ))}

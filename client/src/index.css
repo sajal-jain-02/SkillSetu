@@ -37,13 +37,6 @@
   }
 }
 
-/* View Transitions API circular reveal for theme toggler */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
 @keyframes aurora-text-shift {
   0% {
     background-position: 0% 50%;

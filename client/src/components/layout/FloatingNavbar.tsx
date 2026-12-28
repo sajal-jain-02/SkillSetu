@@ -63,7 +63,7 @@ export function FloatingNavbar() {
   return (
     <>
       {/* Fixed Left Sidebar (Desktop lg+) */}
-      <aside className="relative z-20 w-[220px] shrink-0 hidden lg:flex flex-col justify-between bg-[#08080A] border-r border-[#16161B] min-h-screen top-0 h-screen">
+      <aside className="sticky top-0 z-20 w-[220px] shrink-0 hidden lg:flex flex-col justify-between bg-[#08080A] border-r border-[#16161B] h-screen">
         <div className="py-5 space-y-6">
           <Link
             to="/dashboard"
@@ -115,8 +115,8 @@ export function FloatingNavbar() {
                   <div className="truncate text-xs font-medium text-slate-200">
                     {user?.name ?? "Learner"}
                   </div>
-                  <div className="text-[11px] text-slate-500">
-                    {isAdmin ? "Admin" : "Learner"}
+                  <div className="text-[11px] text-slate-400">
+                    {isAdmin ? "Administrator" : "Learner"}
                   </div>
                 </div>
               </button>

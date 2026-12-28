@@ -44,12 +44,12 @@ export function LandingHero({ isAuthenticated }: LandingHeroProps) {
           transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
           className="space-y-6"
         >
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold leading-[1.12] tracking-tight text-white">
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-semibold leading-[1.12] tracking-tight text-white">
             <span className="block">SkillSetu helps you</span>
             <span className="block mt-1">
               <TextFlip
                 phrases={FLIP_OUTCOMES}
-                className="whitespace-nowrap py-0"
+                className="whitespace-normal sm:whitespace-nowrap py-0"
                 renderPhrase={(phrase) => (
                   <AuroraText className="font-bold pb-0 leading-tight">
                     {phrase}

@@ -123,7 +123,7 @@ export function AdminOverviewTab({ refreshSignal = 0 }: AdminOverviewTabProps) {
   return (
     <div className="space-y-6">
       {/* Macro KPI Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
         {kpis.map((kpi) => (
           <div
             key={kpi.label}

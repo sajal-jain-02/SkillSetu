@@ -96,7 +96,15 @@ export function AdminResourcesTab({
           setVideoTopicId((prev) => prev || first.id);
         }
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        if (active) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : "Failed to load curriculum topics."
+          );
+        }
+      });
     return () => {
       active = false;
     };
@@ -157,7 +165,10 @@ export function AdminResourcesTab({
     if (!token || busyId) return;
     const title = editTitle.trim();
     const content = editContent.trim();
-    if (!title || !content) return;
+    if (!title || !content) {
+      setErrorMessage("Note title and content cannot be empty.");
+      return;
+    }
 
     setBusyId(resourceId);
     setErrorMessage(null);
@@ -179,7 +190,10 @@ export function AdminResourcesTab({
     if (!token || !noteTopicId || creatingNote) return;
     const title = noteTitle.trim();
     const content = noteContent.trim();
-    if (!title || !content) return;
+    if (!title || !content) {
+      setErrorMessage("Note title and content cannot be empty.");
+      return;
+    }
 
     setCreatingNote(true);
     setErrorMessage(null);
@@ -250,6 +264,7 @@ export function AdminResourcesTab({
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <select
+                aria-label="Study note topic"
                 value={noteTopicId}
                 onChange={(e) => {
                   const id = e.target.value;
@@ -257,7 +272,7 @@ export function AdminResourcesTab({
                   const found = allTopics.find((t) => t.id === id);
                   if (found) setNoteLevel(found.level);
                 }}
-                className="rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
+                className="w-full min-w-0 max-w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
               >
                 {allTopics.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -267,9 +282,10 @@ export function AdminResourcesTab({
               </select>
 
               <select
+                aria-label="Study note level"
                 value={noteLevel}
                 onChange={(e) => setNoteLevel(e.target.value as SkillLevel)}
-                className="rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
+                className="w-full min-w-0 max-w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
               >
                 <option value="BEGINNER">BEGINNER</option>
                 <option value="INTERMEDIATE">INTERMEDIATE</option>
@@ -279,6 +295,7 @@ export function AdminResourcesTab({
 
             <input
               type="text"
+              aria-label="Note title"
               required
               maxLength={200}
               value={noteTitle}
@@ -287,6 +304,7 @@ export function AdminResourcesTab({
               className="w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
             />
             <textarea
+              aria-label="Note content"
               required
               rows={3}
               value={noteContent}
@@ -334,9 +352,10 @@ export function AdminResourcesTab({
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <select
+                  aria-label="Video refresh topic"
                   value={videoTopicId}
                   onChange={(e) => setVideoTopicId(e.target.value)}
-                  className="rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
+                  className="w-full min-w-0 max-w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
                 >
                   {allTopics.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -346,11 +365,12 @@ export function AdminResourcesTab({
                 </select>
 
                 <select
+                  aria-label="Video refresh level"
                   value={videoLevel}
                   onChange={(e) =>
                     setVideoLevel(e.target.value as "" | SkillLevel)
                   }
-                  className="rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
+                  className="w-full min-w-0 max-w-full rounded-lg border border-border bg-zinc-900/60 px-3 py-1.5 text-xs text-foreground"
                 >
                   <option value="">Topic Default Level</option>
                   <option value="BEGINNER">BEGINNER</option>
@@ -411,11 +431,12 @@ export function AdminResourcesTab({
             Remedial Resources ({resources.length})
           </h2>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <select
+              aria-label="Filter resources by topic"
               value={filterTopicId}
               onChange={(e) => setFilterTopicId(e.target.value)}
-              className="rounded-lg border border-border bg-zinc-900/60 px-2.5 py-1.5 text-xs text-foreground"
+              className="w-full sm:w-auto min-w-0 max-w-full rounded-lg border border-border bg-zinc-900/60 px-2.5 py-1.5 text-xs text-foreground"
             >
               <option value="">All Topics</option>
               {allTopics.map((t) => (
@@ -426,6 +447,7 @@ export function AdminResourcesTab({
             </select>
 
             <select
+              aria-label="Filter resources by level"
               value={filterLevel}
               onChange={(e) =>
                 setFilterLevel(e.target.value as "" | SkillLevel)
@@ -439,6 +461,7 @@ export function AdminResourcesTab({
             </select>
 
             <select
+              aria-label="Filter resources by type"
               value={filterType}
               onChange={(e) =>
                 setFilterType(e.target.value as "" | ResourceType)
@@ -570,12 +593,14 @@ export function AdminResourcesTab({
                     <div className="space-y-2 pt-1">
                       <input
                         type="text"
+                        aria-label="Edit note title"
                         maxLength={200}
                         value={editTitle}
                         onChange={(e) => setEditTitle(e.target.value)}
                         className="w-full rounded-md border border-border bg-zinc-950 px-3 py-1.5 text-xs text-foreground"
                       />
                       <textarea
+                        aria-label="Edit note content"
                         rows={4}
                         value={editContent}
                         onChange={(e) => setEditContent(e.target.value)}
