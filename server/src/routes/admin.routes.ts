@@ -27,6 +27,10 @@ import {
   updateAdminResource,
 } from "../modules/admin/admin-resources.service";
 import {
+  getAdminUserProfile,
+  listAdminUsers,
+} from "../modules/admin/admin-users.service";
+import {
   createManualNoteSchema,
   createSkillSchema,
   createTopicSchema,
@@ -573,6 +577,54 @@ adminRouter.post(
     try {
       const summary = await refreshTopicVideos(prisma, parsed.data);
       res.status(200).json({ summary });
+    } catch (err) {
+      handleAdminRouteError(err, res, next);
+    }
+  }
+);
+
+const listUsersQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+adminRouter.get(
+  "/users",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const parsed = listUsersQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? "Invalid users query.",
+      });
+      return;
+    }
+
+    try {
+      const result = await listAdminUsers(prisma, parsed.data);
+      res.status(200).json(result);
+    } catch (err) {
+      handleAdminRouteError(err, res, next);
+    }
+  }
+);
+
+adminRouter.get(
+  "/users/:id",
+  requireAuth,
+  requireAdmin,
+  async (req, res, next) => {
+    const parsedId = uuidSchema.safeParse(req.params.id);
+    if (!parsedId.success) {
+      res.status(400).json({ error: "Invalid user id." });
+      return;
+    }
+
+    try {
+      const profile = await getAdminUserProfile(prisma, parsedId.data);
+      res.status(200).json({ profile });
     } catch (err) {
       handleAdminRouteError(err, res, next);
     }
