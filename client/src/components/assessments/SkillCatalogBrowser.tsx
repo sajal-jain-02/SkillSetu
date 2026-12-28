@@ -3,10 +3,11 @@ import { Search } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type {
-  AssessmentMode,
-  SkillCatalogItemDto,
-  SkillLevel,
+import {
+  ALL_IN_ONE_MAX_SKILLS,
+  type AssessmentMode,
+  type SkillCatalogItemDto,
+  type SkillLevel,
 } from "@/lib/assessment.api";
 
 interface SkillCatalogBrowserProps {
@@ -15,6 +16,7 @@ interface SkillCatalogBrowserProps {
   mode: AssessmentMode;
   maxReached: boolean;
   searchQuery: string;
+  catalogError?: string | null;
   onSearchChange: (query: string) => void;
   onToggleSkill: (skill: SkillCatalogItemDto) => void;
 }
@@ -31,6 +33,7 @@ export function SkillCatalogBrowser({
   mode,
   maxReached,
   searchQuery,
+  catalogError,
   onSearchChange,
   onToggleSkill,
 }: SkillCatalogBrowserProps) {
@@ -76,8 +79,11 @@ export function SkillCatalogBrowser({
           Skill Catalog
         </h2>
         <p className="text-xs text-muted-foreground">
-          Select {mode === "SINGLE" ? "1 skill" : "up to 4 skills"} to build a
-          randomized diagnostic assessment.
+          Select{" "}
+          {mode === "SINGLE"
+            ? "1 skill"
+            : `up to ${ALL_IN_ONE_MAX_SKILLS} skills`}{" "}
+          to build a randomized diagnostic assessment.
         </p>
       </div>
 
@@ -85,6 +91,7 @@ export function SkillCatalogBrowser({
         <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           type="search"
+          aria-label="Search skills"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search skills or categories"
@@ -126,10 +133,16 @@ export function SkillCatalogBrowser({
 
       {groupedSkills.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          No skills match &ldquo;{searchQuery}&rdquo;.
+          {catalogError
+            ? catalogError
+            : skills.length === 0
+              ? "No skills are available in the catalog yet. If the catalog failed to load, please refresh and try again."
+              : searchQuery.trim().length > 0
+                ? `No skills match \u201c${searchQuery.trim()}\u201d.`
+                : `No skills found in \u201c${selectedCategory}\u201d.`}
         </div>
       ) : (
-        <div className="space-y-5 max-h-[34rem] overflow-y-auto pr-1">
+        <div className="space-y-5">
           {groupedSkills.map(([category, items]) => (
             <div key={category} className="space-y-2">
               <div className="flex items-center justify-between">

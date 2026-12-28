@@ -33,6 +33,13 @@ interface PrefillSkillItem {
   level?: SkillLevel;
 }
 
+interface AssessmentsLocationState {
+  prefillSkills?: PrefillSkillItem[];
+  preselectedSkillIds?: string[];
+  defaultLevel?: SkillLevel;
+  mode?: AssessmentMode;
+}
+
 export function AssessmentsSetupPage() {
   const { session } = useAuth();
   const location = useLocation();
@@ -70,9 +77,19 @@ export function AssessmentsSetupPage() {
         setSkills(catalog);
         setActiveAssessment(activeAttempt);
 
-        const prefill = (
-          location.state as { prefillSkills?: PrefillSkillItem[] } | null
-        )?.prefillSkills;
+        const locationState =
+          location.state as AssessmentsLocationState | null;
+        const prefill: PrefillSkillItem[] | undefined =
+          locationState?.prefillSkills &&
+          locationState.prefillSkills.length > 0
+            ? locationState.prefillSkills
+            : locationState?.preselectedSkillIds &&
+                locationState.preselectedSkillIds.length > 0
+              ? locationState.preselectedSkillIds.map((skillId) => ({
+                  skillId,
+                  level: locationState.defaultLevel ?? "BEGINNER",
+                }))
+              : undefined;
 
         if (!prefillAppliedRef.current && prefill && prefill.length > 0) {
           prefillAppliedRef.current = true;
@@ -83,7 +100,8 @@ export function AssessmentsSetupPage() {
             if (skill && mapped.length < ALL_IN_ONE_MAX_SKILLS) {
               mapped.push({
                 skill,
-                level: item.level ?? "BEGINNER",
+                level:
+                  item.level ?? locationState?.defaultLevel ?? "BEGINNER",
               });
             }
           }
@@ -239,10 +257,10 @@ export function AssessmentsSetupPage() {
         />
       )}
 
-      {/* 2-Box Split: Choose Mode (Left) + Select Skills Vertically (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      {/* 2-Box Split: Sticky Mode & Selected Summary (Left) + Full Skill Catalog (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Choose Mode, Level & Selected Chips */}
-        <section className="lg:col-span-4 rounded-xl border border-border bg-card shadow-sm p-5 space-y-5 flex flex-col justify-between">
+        <section className="lg:col-span-4 lg:sticky lg:top-6 rounded-xl border border-border bg-card shadow-sm p-5 space-y-5">
           <div className="space-y-5">
             <div className="space-y-2.5">
               <h2 className="text-sm font-semibold tracking-tight text-foreground">
@@ -292,14 +310,14 @@ export function AssessmentsSetupPage() {
               <span className="text-xs font-medium text-muted-foreground">
                 Level Calibration
               </span>
-              <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-background/50 p-1">
+              <div className="flex flex-wrap gap-1.5 rounded-lg border border-border bg-background/50 p-1">
                 {LEVELS.map((lvl) => (
                   <button
                     key={lvl}
                     type="button"
                     onClick={() => handleDefaultLevelChange(lvl)}
                     className={cn(
-                      "rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
+                      "flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
                       defaultLevel === lvl
                         ? "bg-primary text-primary-foreground"
                         : "text-muted-foreground hover:text-foreground"
@@ -321,7 +339,7 @@ export function AssessmentsSetupPage() {
 
               {selectedSkills.length === 0 ? (
                 <p className="text-xs text-muted-foreground border border-dashed border-border rounded-lg p-3">
-                  Pick {mode === "SINGLE" ? "1 skill" : "1–4 skills"} from the
+                  Pick {mode === "SINGLE" ? "1 skill" : `1–${ALL_IN_ONE_MAX_SKILLS} skills`} from the
                   list on the right.
                 </p>
               ) : (
@@ -368,15 +386,41 @@ export function AssessmentsSetupPage() {
             </div>
           </div>
 
-          {errorMessage && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-400 flex items-start gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+          <div className="space-y-3 pt-4 border-t border-border">
+            {errorMessage && (
+              <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400 flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <Button
+              type="button"
+              size="lg"
+              disabled={
+                selectedSkills.length === 0 ||
+                starting ||
+                activeAssessment !== null
+              }
+              onClick={handleStart}
+              className="w-full"
+            >
+              {starting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Starting Assessment...
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4" />
+                  Start Assessment
+                </>
+              )}
+            </Button>
+          </div>
         </section>
 
-        {/* Right: Vertically Long Select Skills */}
+        {/* Right: Full Skill Catalog */}
         <div className="lg:col-span-8">
           <SkillCatalogBrowser
             skills={skills}
@@ -384,37 +428,11 @@ export function AssessmentsSetupPage() {
             mode={mode}
             maxReached={selectedSkills.length >= ALL_IN_ONE_MAX_SKILLS}
             searchQuery={searchQuery}
+            catalogError={skills.length === 0 ? errorMessage : null}
             onSearchChange={setSearchQuery}
             onToggleSkill={handleToggleSkill}
           />
         </div>
-      </div>
-
-      {/* Centered Start Assessment Button (No 3rd Box) */}
-      <div className="flex justify-center pt-2">
-        <Button
-          type="button"
-          size="lg"
-          disabled={
-            selectedSkills.length === 0 ||
-            starting ||
-            activeAssessment !== null
-          }
-          onClick={handleStart}
-          className="min-w-56"
-        >
-          {starting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Starting Assessment...
-            </>
-          ) : (
-            <>
-              <Play className="h-4 w-4" />
-              Start Assessment
-            </>
-          )}
-        </Button>
       </div>
     </div>
   );

@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ClipboardList, FileText, Flag, Upload } from "lucide-react";
+import {
+  AlertCircle,
+  ClipboardList,
+  FileText,
+  Flag,
+  Upload,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchDashboardSummary,
@@ -37,9 +43,10 @@ interface StoredResumeAudit {
   }>;
 }
 
-function readStoredResumeAudit(): StoredResumeAudit | null {
+function readStoredResumeAudit(userId?: string): StoredResumeAudit | null {
+  if (!userId) return null;
   try {
-    const raw = sessionStorage.getItem("skillsetu_resume_audit");
+    const raw = sessionStorage.getItem(`skillsetu_resume_audit:${userId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredResumeAudit;
     if (
@@ -85,10 +92,15 @@ export function DashboardPage() {
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [summary, setSummary] = useState<DashboardSummaryDto | null>(null);
   const [readiness, setReadiness] = useState<RoleReadinessDto | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
   const [reportsDrawerOpen, setReportsDrawerOpen] = useState(false);
   const [phraseIndex, setPhraseIndex] = useState(0);
 
-  const resumeAudit = useMemo(() => readStoredResumeAudit(), []);
+  const resumeAudit = useMemo(
+    () => readStoredResumeAudit(user?.id),
+    [user?.id]
+  );
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -101,15 +113,39 @@ export function DashboardPage() {
     if (!token) return;
     let active = true;
     setLoadingSummary(true);
+    setErrorMessage(null);
 
-    Promise.all([
-      fetchDashboardSummary(token).catch(() => null),
-      fetchRoleReadiness(token).catch(() => null),
+    Promise.allSettled([
+      fetchDashboardSummary(token),
+      fetchRoleReadiness(token),
     ])
-      .then(([dashData, roleData]) => {
+      .then(([summaryResult, readinessResult]) => {
         if (!active) return;
-        setSummary(dashData);
-        setReadiness(roleData);
+        const errors: string[] = [];
+
+        if (summaryResult.status === "fulfilled") {
+          setSummary(summaryResult.value);
+        } else {
+          setSummary(null);
+          errors.push(
+            summaryResult.reason instanceof Error
+              ? summaryResult.reason.message
+              : "Failed to load dashboard summary."
+          );
+        }
+
+        if (readinessResult.status === "fulfilled") {
+          setReadiness(readinessResult.value);
+        } else {
+          setReadiness(null);
+          errors.push(
+            readinessResult.reason instanceof Error
+              ? readinessResult.reason.message
+              : "Failed to load role readiness."
+          );
+        }
+
+        setErrorMessage(errors.length > 0 ? errors[0] : null);
       })
       .finally(() => {
         if (active) setLoadingSummary(false);
@@ -118,7 +154,7 @@ export function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, reloadCount]);
 
   const completedAssessments = summary?.completedAssessments ?? 0;
 
@@ -227,7 +263,9 @@ export function DashboardPage() {
           <span className="text-xs font-mono tabular-nums text-slate-400">
             {loadingSummary
               ? "Loading workspace..."
-              : `${completedAssessments} diagnostic${completedAssessments === 1 ? "" : "s"} completed`}
+              : summary
+                ? `${completedAssessments} diagnostic${completedAssessments === 1 ? "" : "s"} completed`
+                : "Workspace unavailable"}
           </span>
 
           <button
@@ -241,9 +279,25 @@ export function DashboardPage() {
         </div>
       </header>
 
+      {!loadingSummary && errorMessage && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-rose-300">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+            <span>{errorMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReloadCount((c) => c + 1)}
+            className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/25"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {loadingSummary ? (
         <DashboardBentoSkeleton />
-      ) : (
+      ) : summary ? (
         <>
           {/* Row 1 — 5 : 7 Split (Bigger 3D Hover Cards + Performance Chart) */}
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -339,15 +393,12 @@ export function DashboardPage() {
                       onClick={() =>
                         navigate("/assessments", {
                           state: {
-                            preselectedSkillIds: pendingJdSkills
+                            prefillSkills: pendingJdSkills
                               .slice(0, 4)
-                              .map((s) => s.skillId),
-                            defaultLevel:
-                              pendingJdSkills[0]?.targetLevel ?? "INTERMEDIATE",
-                            mode:
-                              pendingJdSkills.length > 1
-                                ? "ALL_IN_ONE"
-                                : "SINGLE",
+                              .map((s) => ({
+                                skillId: s.skillId,
+                                level: s.targetLevel,
+                              })),
                           },
                         })
                       }
@@ -465,16 +516,12 @@ export function DashboardPage() {
                         onClick={() =>
                           navigate("/assessments", {
                             state: {
-                              preselectedSkillIds: resumeProgress.remaining
+                              prefillSkills: resumeProgress.remaining
                                 .slice(0, 4)
-                                .map((s) => s.skillId),
-                              defaultLevel:
-                                resumeProgress.remaining[0]?.suggestedLevel ??
-                                "INTERMEDIATE",
-                              mode:
-                                resumeProgress.remaining.length > 1
-                                  ? "ALL_IN_ONE"
-                                  : "SINGLE",
+                                .map((s) => ({
+                                  skillId: s.skillId,
+                                  level: s.suggestedLevel,
+                                })),
                             },
                           })
                         }
@@ -509,7 +556,7 @@ export function DashboardPage() {
             </div>
           </section>
         </>
-      )}
+      ) : null}
 
       {/* Admin Quick Link */}
       {isAdmin && (
