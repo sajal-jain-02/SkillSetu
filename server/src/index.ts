@@ -11,6 +11,7 @@ import {
   notFoundHandler,
 } from "./middleware/error.middleware";
 import { assertStartupEnv } from "./lib/env";
+import { prisma } from "./lib/prisma";
 import { meRouter } from "./routes/me.routes";
 import { adminRouter } from "./routes/admin.routes";
 import { skillsRouter } from "./routes/skill.routes";
@@ -35,6 +36,7 @@ export function parseAllowedOrigins(raw: string): string[] {
 
 export function createApp(options: CreateAppOptions = {}) {
   const app = express();
+  app.set("trust proxy", 1);
   const rawOrigin =
     options.clientOrigin ?? process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
   const allowedOrigins = new Set(parseAllowedOrigins(rawOrigin));
@@ -56,12 +58,23 @@ export function createApp(options: CreateAppOptions = {}) {
   );
   app.use(express.json({ limit: "1mb" }));
 
-  app.get("/api/health", (_req, res) => {
-    res.json({
-      status: "ok",
-      service: "skillsetu-server",
-      timestamp: new Date().toISOString(),
-    });
+  app.get("/api/health", async (_req, res) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      res.status(200).json({
+        status: "ok",
+        service: "skillsetu-server",
+        database: "ok",
+        timestamp: new Date().toISOString(),
+      });
+    } catch {
+      res.status(503).json({
+        status: "error",
+        service: "skillsetu-server",
+        database: "unavailable",
+        timestamp: new Date().toISOString(),
+      });
+    }
   });
 
   const authRateLimiter = createAuthRateLimiter(options.rateLimit);
@@ -86,9 +99,29 @@ const port = Number(process.env.PORT ?? 4000);
 
 if (require.main === module) {
   assertStartupEnv();
-  app.listen(port, () => {
+  const server = app.listen(port, () => {
     console.log(`SkillSetu server listening on http://localhost:${port}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[server] Received ${signal}, shutting down gracefully...`);
+    server.close(async (closeErr) => {
+      let exitCode = closeErr ? 1 : 0;
+      try {
+        await prisma.$disconnect();
+      } catch (err) {
+        console.error("[server] Error disconnecting Prisma:", err);
+        exitCode = 1;
+      }
+      process.exit(exitCode);
+    });
+  };
+
+  process.once("SIGINT", () => shutdown("SIGINT"));
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
 }
 
 export { app };

@@ -69,7 +69,8 @@ ingestionRouter.post(
       }
       next(err);
     } finally {
-      // Discard uploaded buffer reference immediately (§C5)
+      // Zero and discard uploaded buffer immediately (§C5)
+      req.file.buffer.fill(0);
       req.file.buffer = Buffer.alloc(0);
     }
   }
